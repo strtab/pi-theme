@@ -3,7 +3,3 @@ node_modules/
 **/shots/
 *.log
 .DS_Store
-
-# 审计过程产物（报告正文 AUDIT.md 入库，渲染版与调度文本不入）
-better-claude-code-ui/AUDIT.html
-better-claude-code-ui/DISPATCH.txt
