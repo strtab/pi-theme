@@ -33,7 +33,12 @@ test("extra detail 开启时状态栏出现 detail 指示，关闭时不出现",
 
 		const factory = pi.ui.footerFactory as any;
 		assert.ok(factory, "setFooter 应已被调用");
-		const footerData = { onBranchChange: () => () => {}, getGitBranch: () => undefined };
+		const footerData = {
+			onBranchChange: () => () => {},
+			getGitBranch: () => undefined,
+			getExtensionStatuses: () => new Map(),
+			getAvailableProviderCount: () => 1,
+		};
 		const tui = { requestRender: () => {} };
 		const theme = new FakeTheme("claude-code-dark");
 		const renderLine = () => stripTerminalSequences(factory(tui, theme, footerData).render(200)[0]);
