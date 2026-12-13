@@ -81,6 +81,23 @@ export function currentWorkingVerb(): string {
 	return verb;
 }
 
+// Tool-name → spinner phase. While a tool from a set is executing, the spinner
+// verb is replaced by the phase label. Writing wins over Reading so a parallel
+// read+edit batch reads as "Writing"; unmapped tools (bash, tasks, ...) keep
+// the random verb.
+const READ_TOOLS = new Set(["read", "grep", "find", "ls"]);
+const WRITE_TOOLS = new Set(["write", "edit"]);
+
+/** Phase label for the set of currently-running tool names, or null. */
+export function toolPhase(activeToolNames: Iterable<string>): "Reading" | "Writing" | null {
+	let reading = false;
+	for (const name of activeToolNames) {
+		if (WRITE_TOOLS.has(name)) return "Writing";
+		if (READ_TOOLS.has(name)) reading = true;
+	}
+	return reading ? "Reading" : null;
+}
+
 let verb = sampleVerb();
 
 // ---------------------------------------------------------------------------
@@ -303,6 +320,8 @@ export function registerSpinner(pi: ExtensionAPI): void {
 	let thinkingShowTimer: ReturnType<typeof setTimeout> | null = null;
 	let thinkingClearTimer: ReturnType<typeof setTimeout> | null = null;
 	let repaintScheduled = false;
+	// Active tool executions (toolCallId → tool name) drive the Reading/Writing label.
+	const activeTools = new Map<string, string>();
 
 	function clearThinkingTimers(): void {
 		if (thinkingShowTimer) {
@@ -370,7 +389,7 @@ export function registerSpinner(pi: ExtensionAPI): void {
 		if (!ctx.hasUI || !timer) return;
 		const line = buildSpinnerLine(
 			{
-				verb,
+				verb: toolPhase(activeTools.values()) ?? verb,
 				timeMs: Date.now() - animStartMs,
 				columns: process.stdout.columns ?? 80,
 				tokens: settledTokens + streamTokens,
@@ -431,6 +450,7 @@ export function registerSpinner(pi: ExtensionAPI): void {
 		thinkingStatus = null;
 		thinkingStartMs = null;
 		effortSuffix = "";
+		activeTools.clear();
 		if (!ctx.hasUI) return;
 		stopLoop();
 		timer = setInterval(() => repaint(ctx), TICK_MS);
@@ -474,6 +494,19 @@ export function registerSpinner(pi: ExtensionAPI): void {
 		// open block here (no-op when thinking_end already ran).
 		settleThinking();
 		if (ctx.hasUI) scheduleRepaint(ctx);
+	});
+
+	// Reading/Writing label: swap the verb while a mapped tool executes.
+	pi.on("tool_execution_start", async (event, ctx) => {
+		const before = toolPhase(activeTools.values());
+		activeTools.set(event.toolCallId, event.toolName);
+		if (ctx.hasUI && toolPhase(activeTools.values()) !== before) scheduleRepaint(ctx);
+	});
+
+	pi.on("tool_execution_end", async (event, ctx) => {
+		const before = toolPhase(activeTools.values());
+		activeTools.delete(event.toolCallId);
+		if (ctx.hasUI && toolPhase(activeTools.values()) !== before) scheduleRepaint(ctx);
 	});
 
 	pi.on("agent_settled", async (_event, ctx) => {

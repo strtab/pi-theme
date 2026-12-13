@@ -20,6 +20,7 @@ import {
 	formatElapsed,
 	formatTokenCount,
 	thinkingWording,
+	toolPhase,
 	type SpinnerPaint,
 } from "../extension/spinner.js";
 import { FakePi, loadExtension } from "./harness.js";
@@ -159,6 +160,42 @@ test("集成：thinking_start 后 verb 仍在,thinking 段追加在末位", asyn
 	const line = stripTerminalSequences(pi.ui.workingMessage ?? "");
 	assert.ok(line.includes(`${verb}…`), `thinking 期间 verb 不被顶掉：${line}`);
 	assert.ok(/thinking( with \w+ effort)?\)$/.test(line.trimEnd()), `thinking 应是最后一段：${line}`);
+});
+
+test("toolPhase：write/edit → Writing，read/grep/find/ls → Reading，Writing 优先", () => {
+	assert.equal(toolPhase([]), null);
+	assert.equal(toolPhase(["bash"]), null);
+	assert.equal(toolPhase(["read", "ls"]), "Reading");
+	assert.equal(toolPhase(["grep", "find"]), "Reading");
+	assert.equal(toolPhase(["write"]), "Writing");
+	assert.equal(toolPhase(["edit"]), "Writing");
+	assert.equal(toolPhase(["read", "edit"]), "Writing", "并行批次里 Writing 优先");
+});
+
+test("集成：read 工具执行期间 verb 变 Reading，结束后回落", async () => {
+	const pi = new FakePi();
+	await loadExtension(pi);
+	await pi.emit("agent_start");
+	const baseVerb = currentWorkingVerb();
+	await pi.emit("tool_execution_start", { toolCallId: "t1", toolName: "read", args: {} });
+	await settleRepaint();
+	let line = stripTerminalSequences(pi.ui.workingMessage ?? "");
+	assert.ok(line.includes("Reading…"), `read 期间应显示 Reading：${line}`);
+	assert.ok(!line.includes(`${baseVerb}…`), `verb 应被顶掉：${line}`);
+	await pi.emit("tool_execution_end", { toolCallId: "t1", toolName: "read", result: {}, isError: false });
+	await settleRepaint();
+	line = stripTerminalSequences(pi.ui.workingMessage ?? "");
+	assert.ok(line.includes(`${baseVerb}…`), `结束后应回落随机 verb：${line}`);
+});
+
+test("集成：write 工具执行期间 verb 变 Writing", async () => {
+	const pi = new FakePi();
+	await loadExtension(pi);
+	await pi.emit("agent_start");
+	await pi.emit("tool_execution_start", { toolCallId: "t1", toolName: "write", args: {} });
+	await settleRepaint();
+	const line = stripTerminalSequences(pi.ui.workingMessage ?? "");
+	assert.ok(line.includes("Writing…"), `write 期间应显示 Writing：${line}`);
 });
 
 test("集成：message_end 结算 token，跨消息累计", async () => {
