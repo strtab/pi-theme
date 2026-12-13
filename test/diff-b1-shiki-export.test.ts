@@ -1,12 +1,13 @@
 /**
- * AUDIT §4 / §5 ×2 P1 dead-code — diff.ts:444 shiki 导出名写错。
+ * AUDIT §4 / §5 ×2 P1 dead code — diff.ts:444 shiki export name misspelled.
  *
- * @shikijs/cli 导出的是 codeToANSI（ANSI 全大写），代码却读 codeToAnsi，
- * `typeof codeToAnsi !== "function"` 恒真 → warmHighlightCache 一直走
- * `code.split("\n")` 纯文本降级，语法高亮 100% 从未生效过。
+ * @shikijs/cli exports codeToANSI (ANSI in caps), but the code read codeToAnsi,
+ * so `typeof codeToAnsi !== "function"` was always true → warmHighlightCache
+ * always fell back to `code.split("\n")` plain text; syntax highlighting had
+ * never worked, 100% of the time.
  *
- * 修复后：对受支持语言 warm 一次，缓存里落的应是带 ANSI SGR 的高亮行，
- * 而不是原样纯文本。
+ * After the fix: warming once for a supported language should store ANSI-SGR
+ * highlighted rows in the cache, not raw plain text.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,27 +15,27 @@ import { warmHighlightCache, shikiHighlighter, clearHighlightCache } from "../ex
 
 const ANSI = /\x1b\[[0-9;]*m/;
 
-test("warmHighlightCache 对 typescript 产出带 ANSI 的高亮（不再降级纯文本）", async () => {
+test("warmHighlightCache produces ANSI-highlighted output for typescript (no plain-text fallback)", async () => {
 	clearHighlightCache();
 	const code = "const x = 1;\nfunction f() { return x; }";
 	const rows = await warmHighlightCache(code, "typescript", "github-dark");
-	assert.equal(rows.length, 2, "行数应与源码行数一致");
-	// 修复前：codeToAnsi 取不到 → 返回 code.split("\n")，两行都是裸文本，无任何 SGR。
-	// 修复后：codeToANSI 生效 → 至少有一行带 ANSI 转义。
-	assert.ok(rows.some((r) => ANSI.test(r)), "高亮行必须带 ANSI SGR，否则说明仍在走纯文本降级");
+	assert.equal(rows.length, 2, "row count should match the source line count");
+	// Before the fix: codeToAnsi was undefined → returned code.split("\n"), both rows bare text with no SGR.
+	// After the fix: codeToANSI works → at least one row carries ANSI escapes.
+	assert.ok(rows.some((r) => ANSI.test(r)), "highlighted rows must carry ANSI SGR, otherwise we are still on the plain-text fallback");
 });
 
-test("shikiHighlighter 能命中 warm 落盘的高亮缓存", async () => {
+test("shikiHighlighter hits the highlight cache stored by warm", async () => {
 	clearHighlightCache();
 	const code = "let y = 2;";
 	await warmHighlightCache(code, "typescript", "github-dark");
 	const hl = shikiHighlighter("github-dark");
 	const out = hl(code, "typescript");
-	assert.ok(out !== undefined, "warm 之后同 key 查询必须命中");
-	assert.ok(out!.some((r) => ANSI.test(r)), "命中的应是高亮行");
+	assert.ok(out !== undefined, "a same-key query after warm must hit");
+	assert.ok(out!.some((r) => ANSI.test(r)), "the hit should be highlighted rows");
 });
 
-test("未知语言仍安全降级为纯文本（无 highlighter 崩溃）", async () => {
+test("unknown languages still degrade safely to plain text (no highlighter crash)", async () => {
 	clearHighlightCache();
 	const rows = await warmHighlightCache("plain text line", undefined, "github-dark");
 	assert.deepEqual(rows, ["plain text line"]);

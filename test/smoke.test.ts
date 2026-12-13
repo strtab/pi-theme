@@ -1,20 +1,21 @@
 /**
- * 基座冒烟：证明 FakePi 能加载扩展、工具渲染器能跑、事件能触发。
- * 这不是任何 AUDIT.md 条目的回归测试，只是测试基座自身的验收。
+ * Base smoke test: proves FakePi can load the extension, the tool renderers
+ * run, and events fire. This is not a regression test for any AUDIT.md entry —
+ * it only accepts the test harness itself.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakePi, FakeTheme, loadExtension, makeToolCtx, startSession } from "./harness.js";
 import { plainText } from "./helpers.js";
 
-test("扩展加载：7 个内置工具全部注册", async () => {
+test("extension loads: all 7 built-in tools are registered", async () => {
 	const pi = await loadExtension();
 	for (const name of ["read", "bash", "edit", "write", "grep", "find", "ls"]) {
 		assert.ok(pi.tools.has(name), `tool ${name} registered`);
 	}
 });
 
-test("扩展加载：session_start 后 footer / header / 命令 / markdown transformer 就位", async () => {
+test("extension loads: after session_start, footer / header / commands / markdown transformer are in place", async () => {
 	const pi = await loadExtension();
 	await startSession(pi);
 	assert.equal(typeof pi.ui.footerFactory, "function", "setFooter called");
@@ -22,7 +23,7 @@ test("扩展加载：session_start 后 footer / header / 命令 / markdown trans
 	assert.ok(pi.commands.size >= 1, "at least one command");
 });
 
-test("read 工具：renderCall + renderResult 不炸且产出 CC 文案", async () => {
+test("read tool: renderCall + renderResult do not throw and emit CC-style copy", async () => {
 	const pi = await loadExtension();
 	const read = pi.tools.get("read")!;
 	const theme = new FakeTheme();
@@ -41,18 +42,18 @@ test("read 工具：renderCall + renderResult 不炸且产出 CC 文案", async 
 	assert.match(text, /3 lines|3/, "result mentions line count");
 });
 
-test("事件总线：tool_execution_start/end 能被分组器消费", async () => {
+test("event bus: tool_execution_start/end are consumed by the grouper", async () => {
 	const pi = await loadExtension();
 	await pi.emit("agent_start");
 	await pi.emit("turn_start", { turnIndex: 0, timestamp: Date.now() });
 	await pi.emit("tool_execution_start", { toolCallId: "t1", toolName: "read", args: { path: "a.txt" } });
 	await pi.emit("tool_execution_end", { toolCallId: "t1", toolName: "read", result: { content: [{ type: "text", text: "x" }] }, isError: false });
 	await pi.emit("turn_end", { turnIndex: 0, message: { role: "assistant" }, toolResults: [] });
-	// 不抛即通过；分组行为在各自条目测试里断言
+	// Passing means no throw; grouping behavior is asserted in each entry's own test
 	assert.ok(true);
 });
 
-test("FakeTheme.fg 记录 token 调用", () => {
+test("FakeTheme.fg records token calls", () => {
 	const theme = new FakeTheme();
 	theme.fg("accent", "x");
 	assert.equal(theme.fgCalls.length, 1);

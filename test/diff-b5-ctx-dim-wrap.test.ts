@@ -1,11 +1,14 @@
 /**
- * AUDIT §5 ×2 P2 ansi-color — diff.ts:182 wrapAnsi 的 ansiState 漏了 dim(SGR 2)。
+ * AUDIT §5 ×2 P2 ansi-color — diff.ts:182 wrapAnsi's ansiState missed dim (SGR 2).
  *
- * unified 的 ctx（上下文）行正文包在 `\x1b[2m`(D_DIM) 里渲染。当该行折行时，
- * 续行的样式由 ansiState(row) 回放；修复前 ansiState 只回放 fg/bg/bold/italic，
- * 不回放 dim，导致折行后第二行不再变暗（比第一行亮一档）。
+ * unified's ctx (context) row body is rendered wrapped in `\x1b[2m` (D_DIM).
+ * When such a row wraps, the continuation's style is replayed from
+ * ansiState(row); before the fix ansiState only replayed fg/bg/bold/italic,
+ * not dim, so the second row after wrapping was no longer dimmed (one shade
+ * brighter than the first).
  *
- * 断言：一条足够长、会折成 ≥2 行的 ctx 行，其每一续行都必须带 `\x1b[2m`。
+ * Assertion: for a ctx row long enough to wrap into ≥2 rows, every continuation
+ * must carry `\x1b[2m`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,8 +17,8 @@ import { resolvePalette } from "../extension/palette.js";
 
 const P = resolvePalette("claude-code-dark", () => undefined);
 
-test("ctx 行折行后每个续行都保留 dim(SGR 2)", () => {
-	// width>=120 → adaptiveWrapRows=2；ctx 行足够长以触发折行。
+test("every continuation of a wrapped ctx row keeps dim (SGR 2)", () => {
+	// width>=120 → adaptiveWrapRows=2; the ctx row is long enough to trigger wrapping.
 	const longCtx = "this is a very long context line that will certainly exceed the code column width and wrap onto a second row for sure";
 	const diff: ParsedDiff = {
 		added: 1,
@@ -27,12 +30,12 @@ test("ctx 行折行后每个续行都保留 dim(SGR 2)", () => {
 		],
 	};
 	const rows = renderUnified(P, diff, 120);
-	// ctx 主行含行号 1 + 前缀文字；续行是 continuation gutter（空格填充 + │）+ ctx 尾部文字。
+	// The ctx main row holds line number 1 + the prefix text; continuations are the continuation gutter (spaces + │) + the ctx tail text.
 	const ctxMain = rows.find((r) => r.includes("this is a very long"));
-	assert.ok(ctxMain !== undefined, `应渲染 ctx 主行:\n${rows.join("\n")}`);
-	assert.ok(ctxMain!.includes("\x1b[2m"), "ctx 主行应带 dim");
-	// 续行：含 ctx 尾部文字（折到第二行的部分），但不含主行前缀。
+	assert.ok(ctxMain !== undefined, `the ctx main row should render:\n${rows.join("\n")}`);
+	assert.ok(ctxMain!.includes("\x1b[2m"), "the ctx main row should carry dim");
+	// Continuation: contains the ctx tail text (the part wrapped onto the second row) but not the main row's prefix.
 	const ctxCont = rows.find((r) => r.includes("sure") && !r.includes("this is a very long"));
-	assert.ok(ctxCont !== undefined, `应有 ctx 续行，实际:\n${rows.join("\n")}`);
-	assert.ok(ctxCont!.includes("\x1b[2m"), `ctx 续行必须保留 dim(SGR 2)，实际:\n${JSON.stringify(ctxCont)}`);
+	assert.ok(ctxCont !== undefined, `there should be a ctx continuation, got:\n${rows.join("\n")}`);
+	assert.ok(ctxCont!.includes("\x1b[2m"), `the ctx continuation must keep dim (SGR 2), got:\n${JSON.stringify(ctxCont)}`);
 });

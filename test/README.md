@@ -1,37 +1,44 @@
-# 测试约定
+# Test conventions
 
-## 运行
+## Running
 
 ```bash
-# 全部测试
+# All tests
 npx tsx --test test/*.test.ts
 
-# 单个文件
+# A single file
 npx tsx --test test/smoke.test.ts
 ```
 
-## 三层测试
+## Three test layers
 
-1. **纯函数单测**：直接 `import { fn } from "../extension/xxx.js"`，喂输入断言输出。
-   首选——diff 解析、宽度计算、文案格式化、palette 解析都走这条。
-2. **渲染器测试**：`loadExtension()` 拿到 `pi.tools.get(name)`，调
-   `renderCall/renderResult`，用 `plain(component, width)` 断言纯文本行。
-   `makeToolCtx()` 造 ToolRenderContext，`invalidateCalls` 是 spy。
-3. **事件流测试**：`pi.emit("tool_execution_start", {...})` 触发扩展的事件 handler，
-   断言 `pi.ui.*` / `pi.appendedEntries` / 分组渲染结果。
+1. **Pure-function unit tests**: directly `import { fn } from "../extension/xxx.js"`,
+   feed input, assert output. Preferred — diff parsing, width math, copy formatting,
+   and palette resolution all go through this layer.
+2. **Renderer tests**: get `pi.tools.get(name)` from `loadExtension()`, call
+   `renderCall/renderResult`, and assert plain-text rows with `plain(component, width)`.
+   `makeToolCtx()` builds the ToolRenderContext; `invalidateCalls` is a spy.
+3. **Event-flow tests**: `pi.emit("tool_execution_start", {...})` triggers the
+   extension's event handlers; assert on `pi.ui.*` / `pi.appendedEntries` /
+   grouping render results.
 
-## 基座文件
+## Base files
 
 - `test/harness.ts` — `FakePi` / `FakeUI` / `FakeTheme` / `makeToolCtx` / `loadExtension` / `startSession`
 - `test/helpers.ts` — `renderLines` / `plain` / `plainText` / `width` / `tick` / `waitFor`
 
-## 规矩
+## Rules
 
-- 一个条目一个测试文件：`test/<模块>-<短描述>.test.ts`，和修复提交一起进。
-- 工具结果用 Anthropic content blocks 形状：`{ content: [{ type: "text", text: "..." }] }`，
-  不是 `{ content: "..." }`（builtins.ts:131 resultText 只认数组）。
-- footer/header 在 `session_start` 里才设置，测试先 `await startSession(pi)`。
-- ESM 模块图有缓存：同一进程里 `loadExtension()` 共享扩展模块级状态。
-  需要干净状态的测试放独立文件（node:test 每文件一个进程）。
-- 事件 payload 字段对照 `pi-coding-agent/dist/core/extensions/types.d.ts:537-600`。
-- 断言渲染文本用 `plain()`（剥 ANSI）；断言颜色用 `renderLines()` 看原始转义。
+- One entry per test file: `test/<module>-<short-description>.test.ts`, landed
+  together with the fix commit.
+- Tool results use the Anthropic content-blocks shape:
+  `{ content: [{ type: "text", text: "..." }] }`, not `{ content: "..." }`
+  (builtins.ts:131 resultText only accepts arrays).
+- footer/header are only set inside `session_start`; tests call
+  `await startSession(pi)` first.
+- The ESM module graph is cached: within one process `loadExtension()` shares
+  extension module-level state. Tests needing a clean state go in their own
+  file (node:test runs one process per file).
+- Event payload fields follow `pi-coding-agent/dist/core/extensions/types.d.ts:537-600`.
+- Assert rendered text with `plain()` (strips ANSI); assert colors with
+  `renderLines()` to see the raw escapes.

@@ -1,16 +1,18 @@
 /**
- * AUDIT §5 thinking.ts:114 (P3 correctness): message_end 对 user prompt
- * (agent-loop.js:53) 和 toolResult (:551) 也会触发,不止 assistant。若不过滤
- * role,user / toolResult 的 message_end 会在 assistant 还在思考时错误清掉
- * spinner 的 (thinking) 态。
+ * AUDIT §5 thinking.ts:114 (P3 correctness): message_end also fires for user
+ * prompts (agent-loop.js:53) and toolResults (:551), not just assistant. Without
+ * a role filter, a user/toolResult message_end would wrongly clear the spinner's
+ * (thinking) state while the assistant is still thinking.
  *
- * 归属变更:spinner 行的 thinking 段(含 message_end abort 兜底)现在整体由
- * spinner.ts 拥有(thinking.ts 的 setWorkingMessage 竞态路径已删,对抗复审
- * confirmed)。role 过滤语义在 spinner.ts 的 message_end handler 落地
- * (`event.message?.role !== "assistant"` 直接 return)。
+ * Ownership change: the spinner row's thinking segment (including the
+ * message_end abort fallback) is now fully owned by spinner.ts (thinking.ts's
+ * setWorkingMessage race path was removed; confirmed by adversarial review).
+ * The role filter lives in spinner.ts's message_end handler (`event.message?.role
+ * !== "assistant"` returns immediately).
  *
- * 本测试驱动全扩展(loadExtension 注册 spinner),spinner 是 50ms 自绘,事件
- * 后等一拍再读 FakeUI 的 workingMessage。
+ * This test drives the full extension (loadExtension registers the spinner);
+ * the spinner repaints every 50ms, so after an event we wait one tick before
+ * reading FakeUI's workingMessage.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -32,23 +34,23 @@ async function openThinking(): Promise<FakePi> {
 	return pi;
 }
 
-test("user 消息的 message_end 不改动 spinner（thinking 态保留）", async () => {
+test("message_end for a user message leaves the spinner alone (thinking state kept)", async () => {
 	const pi = await openThinking();
-	assert.match(pi.ui.workingMessage ?? "", /thinking/i, `前提：spinner 处于 thinking，实际: ${pi.ui.workingMessage}`);
+	assert.match(pi.ui.workingMessage ?? "", /thinking/i, `precondition: spinner is thinking, got: ${pi.ui.workingMessage}`);
 
 	await pi.emit("message_end", { message: { role: "user" } });
 	await tick();
-	assert.match(pi.ui.workingMessage ?? "", /thinking/i, `user message_end 不应清掉 thinking 态，实际: ${pi.ui.workingMessage}`);
+	assert.match(pi.ui.workingMessage ?? "", /thinking/i, `a user message_end must not clear the thinking state, got: ${pi.ui.workingMessage}`);
 });
 
-test("toolResult 消息的 message_end 不改动 spinner", async () => {
+test("message_end for a toolResult message leaves the spinner alone", async () => {
 	const pi = await openThinking();
 	await pi.emit("message_end", { message: { role: "toolResult" } });
 	await tick();
-	assert.match(pi.ui.workingMessage ?? "", /thinking/i, `toolResult message_end 不应清掉 thinking 态，实际: ${pi.ui.workingMessage}`);
+	assert.match(pi.ui.workingMessage ?? "", /thinking/i, `a toolResult message_end must not clear the thinking state, got: ${pi.ui.workingMessage}`);
 });
 
-/** 轮询等待 spinner 的 50ms repaint 呈现出期望态。 */
+/** Poll until the spinner's 50ms repaint shows the expected state. */
 async function waitFor(cond: () => boolean, ms: number): Promise<boolean> {
 	const deadline = Date.now() + ms;
 	while (Date.now() < deadline) {
@@ -58,21 +60,22 @@ async function waitFor(cond: () => boolean, ms: number): Promise<boolean> {
 	return cond();
 }
 
-test("只有 assistant 消息的 message_end 才结算思考态(CC 2s 最短显示 → thought for → 清空)", async () => {
+test("only an assistant message_end settles the thinking state (CC 2s minimum → thought for → clear)", async () => {
 	const pi = await openThinking();
-	assert.match(pi.ui.workingMessage ?? "", /thinking/i, "前提：spinner 处于 thinking");
+	assert.match(pi.ui.workingMessage ?? "", /thinking/i, "precondition: spinner is thinking");
 
 	await pi.emit("message_end", { message: { role: "assistant", content: [] } });
-	// CC Spinner.tsx:136-155:进行态最少显示 2s,随后 `thought for Ns` 显示 2s,再清空。
+	// CC Spinner.tsx:136-155: the running state shows for at least 2s, then `thought for Ns`
+	// shows for 2s, then clears.
 	const sawThought = await waitFor(() => /thought for \d+s/.test(pi.ui.workingMessage ?? ""), 3500);
-	assert.ok(sawThought, `assistant message_end 后应转为过去时 thought for,实际: ${pi.ui.workingMessage}`);
+	assert.ok(sawThought, `after an assistant message_end it should switch to past tense thought for, got: ${pi.ui.workingMessage}`);
 	const cleared = await waitFor(() => !/thinking|thought/i.test(pi.ui.workingMessage ?? ""), 3500);
-	assert.ok(cleared, `thought for 显示 2s 后应清空,实际: ${pi.ui.workingMessage}`);
+	assert.ok(cleared, `after thought for shows for 2s it should clear, got: ${pi.ui.workingMessage}`);
 });
 
-test("缺 message.role 的 message_end 不误伤（当作非 assistant 忽略）", async () => {
+test("message_end without message.role does not misfire (ignored as non-assistant)", async () => {
 	const pi = await openThinking();
-	await pi.emit("message_end", {}); // 没有 message 字段
+	await pi.emit("message_end", {}); // no message field
 	await tick();
-	assert.match(pi.ui.workingMessage ?? "", /thinking/i, `无 role 的 message_end 应被忽略，实际: ${pi.ui.workingMessage}`);
+	assert.match(pi.ui.workingMessage ?? "", /thinking/i, `a message_end with no role should be ignored, got: ${pi.ui.workingMessage}`);
 });

@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { AssistantMessageComponent, InteractiveMode, initTheme } from "@earendil-works/pi-coding-agent";
 import { installHostPatches } from "../extension/host-patches.js";
 
-// 原始 showStatus 会取 theme.fg("dim") — pass-through 用例需要已初始化的主题。
+// The original showStatus reads theme.fg("dim") — pass-through cases need an initialized theme.
 initTheme("dark");
 installHostPatches();
 
@@ -30,42 +30,42 @@ function fakeAssistant(childLines: string[]): any {
 	return fake;
 }
 
-test("patch1: 全空白渲染(含 ANSI/OSC 包裹)返回 [] — 幽灵 Spacer 消失", () => {
+test("patch1: all-whitespace render (incl. ANSI/OSC wrapping) returns [] — ghost Spacers vanish", () => {
 	const fake = fakeAssistant([
 		"   ",
-		"\x1b[2m   \x1b[22m", // ANSI 包裹的空白
-		"\x1b]133;A\x07 ", // OSC133 zone 标记 + 空白
+		"\x1b[2m   \x1b[22m", // ANSI-wrapped whitespace
+		"\x1b]133;A\x07 ", // OSC133 zone marker + whitespace
 		"",
 	]);
-	assert.deepEqual(fake.render(80), [], "全空白消息应渲染为零行");
+	assert.deepEqual(fake.render(80), [], "an all-whitespace message should render to zero rows");
 });
 
-test("patch1: 有可见内容的消息原样返回(不误伤)", () => {
+test("patch1: messages with visible content pass through unchanged (no false positives)", () => {
 	const fake = fakeAssistant(["", "hello world", ""]);
 	const lines = fake.render(80) as string[];
-	assert.equal(lines.length, 3, "行数不变");
+	assert.equal(lines.length, 3, "row count unchanged");
 	assert.ok(
 		lines.some((l) => l.includes("hello world")),
-		"可见内容保留",
+		"visible content preserved",
 	);
 });
 
-test("patch1: 开头连续空白折叠为 1(thinking 清空后的双 Spacer),保留首行 OSC 标记", () => {
-	// [顶 Spacer, thinking→0 行后的尾随 Spacer, 正文] — CC 只有 1 空行。
+test("patch1: leading consecutive blanks fold into 1 (the double Spacer after a cleared thinking), keeping the first row's OSC marker", () => {
+	// [top Spacer, trailing Spacer after thinking→0 rows, body] — CC shows only 1 blank row.
 	const fake = fakeAssistant(["", "\x1b[2m \x1b[22m", "body text", ""]);
 	const lines = fake.render(80) as string[];
-	// 原始 render 会给 lines[0] 加 OSC133 zone-start 前缀(hasToolCalls=false)。
-	assert.equal(lines.length, 3, `开头 2 空白应折叠为 1,实际 ${JSON.stringify(lines)}`);
-	assert.ok(lines[0]!.startsWith("\x1b]133;A\x07"), "首行保留 zone-start 标记");
+	// The original render prefixes lines[0] with the OSC133 zone-start (hasToolCalls=false).
+	assert.equal(lines.length, 3, `2 leading blanks should fold into 1, got ${JSON.stringify(lines)}`);
+	assert.ok(lines[0]!.startsWith("\x1b]133;A\x07"), "first row keeps the zone-start marker");
 	assert.equal(lines[1], "body text");
 });
 
-test("patch1: 开头仅 1 空白行不折叠(正常布局不受影响)", () => {
+test("patch1: a single leading blank row is not folded (normal layout unaffected)", () => {
 	const fake = fakeAssistant(["", "body", ""]);
 	assert.equal((fake.render(80) as string[]).length, 3);
 });
 
-test("patch1: 空数组输出原样返回(宿主已零行时不干预)", () => {
+test("patch1: empty-array output passes through untouched (no interference when the host already renders zero rows)", () => {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const fake: any = Object.create(AssistantMessageComponent.prototype);
 	fake.children = [];
@@ -89,26 +89,26 @@ function fakeMode(): { mode: any; children: unknown[] } {
 	return { mode, children };
 }
 
-test("patch2: 'Tool output: collapsed/expanded' 被完全丢弃(Spacer+Text 都不追加)", () => {
+test("patch2: 'Tool output: collapsed/expanded' is dropped entirely (neither Spacer nor Text appended)", () => {
 	const { mode, children } = fakeMode();
 	mode.showStatus("Tool output: collapsed");
 	mode.showStatus("Tool output: expanded");
-	assert.equal(children.length, 0, `ctrl+o 的 status 不应进 transcript,实际追加 ${children.length} 个组件`);
+	assert.equal(children.length, 0, `the ctrl+o status must not enter the transcript, got ${children.length} components appended`);
 });
 
-test("patch2: 其他 status 照常追加(Spacer+Text 一对)", () => {
+test("patch2: other statuses are appended as usual (one Spacer+Text pair)", () => {
 	const { mode, children } = fakeMode();
 	mode.showStatus("Switched to some-model");
-	assert.equal(children.length, 2, `普通 status 应追加 Spacer+Text,实际 ${children.length}`);
+	assert.equal(children.length, 2, `a normal status should append Spacer+Text, got ${children.length}`);
 });
 
-test("patch2: 近似但不精确匹配的文案不被误杀", () => {
+test("patch2: near-miss copy that is not an exact match is not killed", () => {
 	const { mode, children } = fakeMode();
-	mode.showStatus("Tool output: collapsed for now"); // 前缀相同但非宿主原文
-	assert.equal(children.length, 2, "仅精确匹配宿主原文才丢弃");
+	mode.showStatus("Tool output: collapsed for now"); // same prefix but not the host's exact string
+	assert.equal(children.length, 2, "only exact host strings are dropped");
 });
 
-test("幂等: 重复 installHostPatches 不二次包装", () => {
+test("idempotent: repeated installHostPatches does not double-wrap", () => {
 	const amBefore = (AssistantMessageComponent.prototype as { render: unknown }).render;
 	const imBefore = (InteractiveMode.prototype as { showStatus: unknown }).showStatus;
 	installHostPatches();

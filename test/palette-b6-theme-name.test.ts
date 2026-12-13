@@ -1,61 +1,63 @@
 /**
- * AUDIT §5 ×1 P2 correctness — palette.ts:139。
+ * AUDIT §5 ×1 P2 correctness — palette.ts:139.
  *
- * 两个 bug：
- * 1. paletteKeyForThemeName 用 `themeName.replace(/^claude-code-/, "")` 后
- *    `in PALETTES` 判定。pi 的内置主题就叫 "dark"/"light"（theme.js
- *    getBuiltinThemes），replace 对它是 no-op → "dark" in PALETTES 命中 →
- *    pi 中性主题被涂成 CC 橙调色板。
- * 2. isLightThemeName 用 includes("light") 子串匹配，"moonlight"/"highlight"
- *    这种名字会被误判成 light。
+ * Two bugs:
+ * 1. paletteKeyForThemeName used `themeName.replace(/^claude-code-/, "")` then
+ *    checked `in PALETTES`. pi's builtin themes are literally named "dark"/
+ *    "light" (theme.js getBuiltinThemes); the replace is a no-op for them →
+ *    "dark" in PALETTES hits → pi's neutral themes got painted with the CC
+ *    orange palette.
+ * 2. isLightThemeName used substring matching includes("light"), so names like
+ *    "moonlight"/"highlight" were misdetected as light.
  *
- * 修复后：只有 `claude-code-<key>` 才认作 CC 主题；light 判定走词边界。
+ * After the fix: only `claude-code-<key>` counts as a CC theme; the light
+ * check uses word boundaries.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { paletteKeyForThemeName, isLightThemeName, resolvePalette } from "../extension/palette.js";
 
-test("pi 内置 dark/light 不被误判成 CC 主题", () => {
-	assert.equal(paletteKeyForThemeName("dark"), undefined, "pi 内置 'dark' 不是 CC 主题");
-	assert.equal(paletteKeyForThemeName("light"), undefined, "pi 内置 'light' 不是 CC 主题");
+test("pi builtins dark/light are not misdetected as CC themes", () => {
+	assert.equal(paletteKeyForThemeName("dark"), undefined, "pi builtin 'dark' is not a CC theme");
+	assert.equal(paletteKeyForThemeName("light"), undefined, "pi builtin 'light' is not a CC theme");
 });
 
-test("claude-code-* 前缀主题仍正确解析成 CC key", () => {
+test("claude-code-* prefixed themes still resolve to the CC key", () => {
 	assert.equal(paletteKeyForThemeName("claude-code-dark"), "dark");
 	assert.equal(paletteKeyForThemeName("claude-code-light"), "light");
 	assert.equal(paletteKeyForThemeName("claude-code-dark-daltonized"), "dark-daltonized");
 	assert.equal(paletteKeyForThemeName("claude-code-light-ansi"), "light-ansi");
 });
 
-test("非 CC / 未知 / 空主题名返回 undefined", () => {
+test("non-CC / unknown / empty theme names return undefined", () => {
 	assert.equal(paletteKeyForThemeName(undefined), undefined);
 	assert.equal(paletteKeyForThemeName(""), undefined);
 	assert.equal(paletteKeyForThemeName("solarized"), undefined);
 	assert.equal(paletteKeyForThemeName("claude-code-unknown"), undefined);
-	// `in` 会走原型链，hasOwnProperty 不会：这些不能命中。
+	// `in` walks the prototype chain; hasOwnProperty does not: these must not hit.
 	assert.equal(paletteKeyForThemeName("claude-code-toString"), undefined);
 	assert.equal(paletteKeyForThemeName("claude-code-constructor"), undefined);
 });
 
-test("isLightThemeName 用词边界而非子串", () => {
+test("isLightThemeName uses word boundaries, not substrings", () => {
 	assert.equal(isLightThemeName("light"), true);
 	assert.equal(isLightThemeName("claude-code-light"), true);
 	assert.equal(isLightThemeName("claude-code-light-ansi"), true);
 	assert.equal(isLightThemeName("solarized-light"), true);
-	// 子串误判的反例
+	// Counterexamples where substring matching would misfire
 	assert.equal(isLightThemeName("moonlight"), false);
 	assert.equal(isLightThemeName("highlight"), false);
 	assert.equal(isLightThemeName("delightful"), false);
-	// CC dark 家族
+	// CC dark family
 	assert.equal(isLightThemeName("dark"), false);
 	assert.equal(isLightThemeName("claude-code-dark"), false);
 	assert.equal(isLightThemeName("claude-code-dark-daltonized"), false);
 	assert.equal(isLightThemeName(undefined), false);
 });
 
-test("pi 内置 dark 走 fallback 分支（isCcTheme=false），不复用 CC 橙", () => {
-	// tokenFg 返回 undefined → fallback 用默认色；关键是 isCcTheme 必须为 false。
+test("pi builtin dark takes the fallback branch (isCcTheme=false), not reusing CC orange", () => {
+	// tokenFg returns undefined → fallback uses default colors; the key point is isCcTheme must be false.
 	const p = resolvePalette("dark", () => undefined);
-	assert.equal(p.isCcTheme, false, "pi 内置 dark 不应被当成 CC 主题");
+	assert.equal(p.isCcTheme, false, "pi builtin dark must not be treated as a CC theme");
 	assert.equal(p.scheme, "dark");
 });

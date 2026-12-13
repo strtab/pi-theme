@@ -1,23 +1,27 @@
 /**
- * AUDIT §5:399 (P1 ×6) + §5:493 (P1 ×1) — 组生命周期两条：
+ * AUDIT §5:399 (P1 ×6) + §5:493 (P1 ×1) — two group-lifecycle rules:
  *
- * §5:493 新建组不主动刷新 leader：当后一个成员加入、和一个「已结束（已渲染
- *   standalone 行）的 leader」组成新组时，新组 invalidator=undefined，
- *   invalidateGroups 无法让 leader 重渲染 → 组只剩 leader 第一行、后续成员消失。
- *   修复：registerGroupInvalidator 记录每个工具最新的 invalidate，
- *   invalidateGroups 用 leader 的兜底 invalidate 促其重画。
+ * §5:493 a new group does not proactively refresh its leader: when a later
+ *   member joins and forms a new group with an already-finished leader (whose
+ *   standalone row was already rendered), the new group's invalidator is
+ *   undefined and invalidateGroups cannot re-render the leader → the group
+ *   shows only the leader's first row and later members vanish.
+ *   Fix: registerGroupInvalidator records the latest invalidate per tool, and
+ *   invalidateGroups uses the leader's fallback invalidate to repaint it.
  *
- * §5:399 turn_start 清空组 + Ctrl+O 全局重渲染 → 历史组炸开：turn_start 清 groups
- *   后 groupOf() 对历史 turn 返回 undefined，隐藏成员各自画 standalone 行、leader
- *   丢摘要。修复：turn_start 前把settled组归档成轻壳（结果剥离），groupOf 也查
- *   archivedGroups，历史组仍折叠。B0 的 `tools = new Map()` 保留。
+ * §5:399 turn_start clearing groups + Ctrl+O global rerender → history groups
+ *   explode: after turn_start clears groups, groupOf() returns undefined for
+ *   past turns, hidden members each render standalone rows and the leader
+ *   loses its summary. Fix: before turn_start, settled groups are archived as
+ *   light shells (results stripped) and groupOf also consults archivedGroups,
+ *   so history groups stay collapsed. B0's `tools = new Map()` is kept.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakePi, FakeTheme, loadExtension, makeToolCtx } from "./harness.js";
 import { plainText } from "./helpers.js";
 
-/** 渲染某工具的 renderCall 纯文本（作为组 leader / 隐藏成员 / standalone）。 */
+/** Render a tool's renderCall as plain text (as group leader / hidden member / standalone). */
 function renderCall(pi: FakePi, name: string, toolCallId: string, args: Record<string, unknown>, expanded = false): { text: string; invalidateCalls: { count: number }; invalidate: () => void } {
 	const tool = pi.tools.get(name)!;
 	const theme = new FakeTheme();
@@ -26,67 +30,67 @@ function renderCall(pi: FakePi, name: string, toolCallId: string, args: Record<s
 	return { text, invalidateCalls, invalidate: ctx.invalidate };
 }
 
-test("§5:493 新成员加入后，已结束的 leader 被促重渲染并接管整组", async () => {
+test("§5:493 after a new member joins, the finished leader is pushed to re-render and takes over the group", async () => {
 	const pi = new FakePi();
 	await loadExtension(pi);
 	await pi.emit("session_start", { reason: "startup" });
 	await pi.emit("agent_start");
 	await pi.emit("turn_start", { turnIndex: 0, timestamp: Date.now() });
 
-	// r1 先开始、结束（单工具此时不成组）。渲染并注册 r1 的 invalidate。
+	// r1 starts and ends first (a single tool does not form a group yet). Render and register r1's invalidate.
 	await pi.emit("tool_execution_start", { toolCallId: "r1", toolName: "read", args: { path: "a.txt" } });
 	await pi.emit("tool_execution_end", { toolCallId: "r1", toolName: "read", result: { content: [{ type: "text", text: "x" }] }, isError: false });
 	const first = renderCall(pi, "read", "r1", { path: "a.txt" });
-	// 单工具：无组，渲染成 standalone "Read"。
-	assert.match(first.text, /Read/, `r1 应渲染 Read，实际: ${first.text}`);
+	// Single tool: no group, renders as standalone "Read".
+	assert.match(first.text, /Read/, `r1 should render Read, got: ${first.text}`);
 	const before = first.invalidateCalls.count;
 
-	// r2 加入 → r1+r2 成组。invalidateGroups 应通过 r1 的兜底 invalidate 促其重渲染。
+	// r2 joins → r1+r2 form a group. invalidateGroups should push r1 to re-render via its fallback invalidate.
 	await pi.emit("tool_execution_start", { toolCallId: "r2", toolName: "read", args: { path: "b.txt" } });
-	assert.ok(first.invalidateCalls.count > before, `新成员加入后应促 leader 重渲染，count ${before}->${first.invalidateCalls.count}`);
+	assert.ok(first.invalidateCalls.count > before, `a new member joining should push the leader to re-render, count ${before}->${first.invalidateCalls.count}`);
 
-	// 重渲染 r1 → 现在是组 leader，画折叠摘要（"Read 2 files"），r2 隐藏（0 行）。
+	// Re-render r1 → now the group leader, drawing the collapsed summary ("Read 2 files"); r2 hidden (0 rows).
 	await pi.emit("tool_execution_end", { toolCallId: "r2", toolName: "read", result: { content: [{ type: "text", text: "y" }] }, isError: false });
 	const leader = renderCall(pi, "read", "r1", { path: "a.txt" });
-	// 生成尚未结束(无 agent_end),CC v2.1.234 语义下组保持现在时 "Reading"。
-	// 本断言只关心 leader 接管整组(计数 2),时态两可。
-	assert.match(leader.text, /Read(ing)? 2 files/i, `leader 应画整组摘要，实际: ${leader.text}`);
+	// Generation not finished yet (no agent_end); under CC v2.1.234 semantics the group stays present tense "Reading".
+	// This assertion only cares that the leader took over the whole group (count 2); either tense passes.
+	assert.match(leader.text, /Read(ing)? 2 files/i, `leader should draw the group summary, got: ${leader.text}`);
 	const hidden = renderCall(pi, "read", "r2", { path: "b.txt" });
-	assert.equal(hidden.text, "", `非 leader 成员应渲染 0 行，实际: ${JSON.stringify(hidden.text)}`);
+	assert.equal(hidden.text, "", `non-leader members should render 0 rows, got: ${JSON.stringify(hidden.text)}`);
 });
 
-test("§5:399 新请求(run)开始后历史组仍折叠：leader 画摘要、成员隐藏（不炸开）", async () => {
+test("§5:399 after a new request (run) starts, history groups stay collapsed: leader draws the summary, members hidden (no explosion)", async () => {
 	const pi = new FakePi();
 	await loadExtension(pi);
 	await pi.emit("session_start", { reason: "startup" });
 	await pi.emit("agent_start");
-	// run 1：两个 read 成组并结束。中途的 turn_start（每次 LLM 迭代一发）
-	// 不再是归档边界——组窗口是 run 级(agent_start..agent_end)。
+	// Run 1: two reads form a group and finish. Mid-run turn_start (one per LLM
+	// iteration) is no longer an archive boundary — the group window is run-level (agent_start..agent_end).
 	await pi.emit("turn_start", { turnIndex: 0, timestamp: Date.now() });
 	await pi.emit("tool_execution_start", { toolCallId: "r1", toolName: "read", args: { path: "a.txt" } });
 	await pi.emit("tool_execution_start", { toolCallId: "r2", toolName: "read", args: { path: "b.txt" } });
 	await pi.emit("tool_execution_end", { toolCallId: "r1", toolName: "read", result: { content: [{ type: "text", text: "x" }] }, isError: false });
 	await pi.emit("tool_execution_end", { toolCallId: "r2", toolName: "read", result: { content: [{ type: "text", text: "y" }] }, isError: false });
-	// run 内的下一次 LLM 迭代:不得炸开当前组。
+	// Next LLM iteration within the run: must not explode the current group.
 	await pi.emit("turn_start", { turnIndex: 1, timestamp: Date.now() });
 	const midRun = renderCall(pi, "read", "r1", { path: "a.txt" }, false);
-	assert.match(midRun.text, /Read(ing)? 2 files/i, `run 内 turn_start 不应炸开组，实际: ${midRun.text}`);
+	assert.match(midRun.text, /Read(ing)? 2 files/i, `turn_start within a run should not explode the group, got: ${midRun.text}`);
 
-	// run 1 结束、run 2 开始(新用户请求):归档 run-1 组。
+	// Run 1 ends, run 2 begins (new user request): archive the run-1 group.
 	await pi.emit("agent_end");
 	await new Promise((r) => setTimeout(r, 0));
 	await pi.emit("agent_start");
 
-	// 模拟 Ctrl+O 全局重渲染：重画 turn-1 的成员。历史组应仍折叠。
+	// Simulate a Ctrl+O global rerender: repaint turn-1's members. History groups should stay collapsed.
 	const leader = renderCall(pi, "read", "r1", { path: "a.txt" }, false);
-	assert.match(leader.text, /Read 2 files|read 2 files/i, `历史组 leader 仍应画折叠摘要，实际: ${leader.text}`);
+	assert.match(leader.text, /Read 2 files|read 2 files/i, `history group leader should still draw the collapsed summary, got: ${leader.text}`);
 	const hidden = renderCall(pi, "read", "r2", { path: "b.txt" }, false);
-	assert.equal(hidden.text, "", `历史组非 leader 成员仍应隐藏（不炸成散行），实际: ${JSON.stringify(hidden.text)}`);
+	assert.equal(hidden.text, "", `history group's non-leader members should stay hidden (no scattered rows), got: ${JSON.stringify(hidden.text)}`);
 
-	// 展开视图：leader 画 glance 行（含两个成员），不是把成员各自铺开。
+	// Expanded view: the leader draws the glance row (listing both members), not spreading members out individually.
 	const expanded = renderCall(pi, "read", "r1", { path: "a.txt" }, true);
-	assert.match(expanded.text, /a\.txt/, `展开应含成员 a.txt，实际: ${expanded.text}`);
-	assert.match(expanded.text, /b\.txt/, `展开应含成员 b.txt，实际: ${expanded.text}`);
+	assert.match(expanded.text, /a\.txt/, `expanded should include member a.txt, got: ${expanded.text}`);
+	assert.match(expanded.text, /b\.txt/, `expanded should include member b.txt, got: ${expanded.text}`);
 	const hiddenExpanded = renderCall(pi, "read", "r2", { path: "b.txt" }, true);
-	assert.equal(hiddenExpanded.text, "", `展开时非 leader 仍隐藏（由 leader 统一画），实际: ${JSON.stringify(hiddenExpanded.text)}`);
+	assert.equal(hiddenExpanded.text, "", `non-leaders stay hidden when expanded (the leader draws them all), got: ${JSON.stringify(hiddenExpanded.text)}`);
 });

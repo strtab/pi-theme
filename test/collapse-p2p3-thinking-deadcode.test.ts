@@ -1,20 +1,25 @@
 /**
- * AUDIT §4 / §5：collapse.ts:387 (P2 ×3) + grouping.ts:266 (P3 ×2) +
- * grouping.ts:40 (P3 ×1) — GroupInfo.thinkingSince 从头到尾没有赋值点，
- * groupThinkingMs 的开区间累加全是死代码。
+ * AUDIT §4 / §5: collapse.ts:387 (P2 ×3) + grouping.ts:266 (P3 ×2) +
+ * grouping.ts:40 (P3 ×1) — GroupInfo.thinkingSince was never assigned
+ * anywhere; the open-interval accumulation in groupThinkingMs was dead code.
  *
- * CC 判据（据 CC v2.1.234 会话内实测，本地源码快照已过期）：折叠组行本身
- * 带 thinking 时长——组进行中是现在时 "thinking for Xs"，落定后变过去时
- * "thought for Xs"。时长是 thinking 跨度关闭时归因给组的累加值（定值，
- * 不走秒）；live 的 `thinking`→`thought for Xs` 秒表是 spinner 行
- * SpinnerAnimationRow 的独立信号，不在折叠组里。所以删掉的是开区间
- * `now - thinkingSince` 死代码，保留 thinkingMs 累加值 + 时态感知文案。
+ * CC criterion (from CC v2.1.234 in-session observation; the local source
+ * snapshot is outdated): the collapsed group row itself carries the thinking
+ * duration — present tense "thinking for Xs" while the group is in progress,
+ * past tense "thought for Xs" once settled. The duration is the value
+ * attributed to the group when the thinking span closes (a fixed value, no
+ * ticking seconds); the live `thinking` → `thought for Xs` stopwatch is a
+ * separate signal on the spinner row (SpinnerAnimationRow), not in the
+ * collapsed group. So what got removed is the open-interval
+ * `now - thinkingSince` dead code; the thinkingMs accumulation + tense-aware
+ * copy stay.
  *
- * 本测试锁定：
- *  1. groupThinkingMs 只返回累加值，不再吃 `now` 开区间。
- *  2. collapsedSummary 的 thinking 片段时态跟随组：active→"thinking for"，
- *     settled→"thought for"。
- *  3. thinkingMs 未达 1s 阈值时不出现 thinking 片段。
+ * This test locks in:
+ *  1. groupThinkingMs returns only the accumulated value; the `now` open
+ *     interval is gone.
+ *  2. collapsedSummary's thinking segment follows the group's tense:
+ *     active → "thinking for", settled → "thought for".
+ *  3. No thinking segment while thinkingMs is under the 1s threshold.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,43 +45,43 @@ function makeGroup(over: Partial<CollapsedGroup> = {}): CollapsedGroup {
 	};
 }
 
-test("groupThinkingMs 只返回累加值（不再有 now 开区间）", () => {
-	// 死代码删除后 groupThinkingMs 只接受一个参数；传第二个 arg 也不影响结果。
+test("groupThinkingMs returns only the accumulated value (no more now open interval)", () => {
+	// After the dead code was removed groupThinkingMs takes a single argument; passing a second one changes nothing.
 	const g = makeGroup({ thinkingMs: 3_000 });
 	assert.equal(groupThinkingMs(g), 3_000);
-	// 累加值为 0 时返回 0，负值被夹到 0。
+	// Returns 0 when the accumulation is 0; negatives clamp to 0.
 	assert.equal(groupThinkingMs(makeGroup({ thinkingMs: 0 })), 0);
 	assert.equal(groupThinkingMs(makeGroup({ thinkingMs: -50 })), 0);
-	// 函数只声明一个形参：不存在“靠 now 走秒表”的第二参。
-	assert.equal(groupThinkingMs.length, 1, "groupThinkingMs 应只有一个形参");
+	// The function declares exactly one parameter: there is no "tick via now" second argument.
+	assert.equal(groupThinkingMs.length, 1, "groupThinkingMs should have a single parameter");
 });
 
-test("collapsedSummary 的 thinking 片段时态跟随组：active→'thinking for'，settled→'thought for'", () => {
-	// 组进行中（running=true）：现在时 "thinking for Xs"，与 search/read
-	// 片段的现在时一致。
+test("collapsedSummary's thinking segment follows the group's tense: active → 'thinking for', settled → 'thought for'", () => {
+	// Group in progress (running=true): present tense "thinking for Xs", consistent with the
+	// present tense of the search/read segments.
 	const running = makeGroup({ thinkingMs: 2_000, readCount: 2, running: true, active: true });
 	const sRun = collapsedSummary(running);
-	assert.match(sRun, /thinking for 2s/i, `running 组应是现在时，实际: ${sRun}`);
-	assert.doesNotMatch(sRun, /thought for/i, `running 组不应是过去时，实际: ${sRun}`);
+	assert.match(sRun, /thinking for 2s/i, `a running group should be present tense, got: ${sRun}`);
+	assert.doesNotMatch(sRun, /thought for/i, `a running group should not be past tense, got: ${sRun}`);
 
-	// 组落定：过去时 "thought for Xs"。
+	// Group settled: past tense "thought for Xs".
 	const settled = makeGroup({ thinkingMs: 5_000, readCount: 3 });
 	const sSet = collapsedSummary(settled);
-	assert.match(sSet, /thought for 5s/i, `settled 组应是过去时，实际: ${sSet}`);
-	assert.doesNotMatch(sSet, /thinking for/i, `settled 组不应是现在时，实际: ${sSet}`);
+	assert.match(sSet, /thought for 5s/i, `a settled group should be past tense, got: ${sSet}`);
+	assert.doesNotMatch(sSet, /thinking for/i, `a settled group should not be present tense, got: ${sSet}`);
 });
 
-test("thinkingMs 低于 1s 阈值时不出现 thinking 片段", () => {
+test("no thinking segment while thinkingMs is under the 1s threshold", () => {
 	const g = makeGroup({ thinkingMs: 999, readCount: 1 });
 	const s = collapsedSummary(g);
-	assert.doesNotMatch(s, /thought|thinking/i, `未达阈值不应有 thinking 片段，实际: ${s}`);
-	assert.match(s, /Read 1 file/, `仍应有 read 片段，实际: ${s}`);
+	assert.doesNotMatch(s, /thought|thinking/i, `below the threshold there should be no thinking segment, got: ${s}`);
+	assert.match(s, /Read 1 file/, `the read segment should still be there, got: ${s}`);
 });
 
-test("collapsedSummary 不再接收 now 参数（签名为 group, styleCount?）", () => {
-	// 第二参是 styleCount（把计数加粗）。传函数应生效；传数字（旧的 now）
-	// 会被当成 styleCount 调用——但这里只验证签名语义：styleCount 作用于计数。
+test("collapsedSummary no longer takes a now argument (signature is group, styleCount?)", () => {
+	// The second argument is styleCount (bolds the counts). Passing a function should
+	// take effect; here we only verify the signature semantics: styleCount applies to counts.
 	const g = makeGroup({ readCount: 4 });
 	const styled = collapsedSummary(g, (n) => `<${n}>`);
-	assert.match(styled, /Read <4> files/, `styleCount 应作用于计数，实际: ${styled}`);
+	assert.match(styled, /Read <4> files/, `styleCount should apply to the count, got: ${styled}`);
 });

@@ -1,19 +1,22 @@
 /**
- * AUDIT §5 ×2 P2 ansi-color — palette.ts:191（回退调色板 diff word 高亮不可见）。
+ * AUDIT §5 ×2 P2 ansi-color — palette.ts:191 (fallback palette diff word highlight invisible).
  *
- * pi 每个 diff 侧只暴露一个前景 token（toolDiffAdded / toolDiffRemoved）。原来
- * 回退调色板把「整行底色」和「词级底色」都映射到同一个 token → 两者取值相同 →
- * 词级高亮（diff.ts:645-646 把 BG_*_W 画在 BG_* 之上）在任何非 CC 真彩主题下
- * 完全看不见。
+ * pi exposes only one foreground token per diff side (toolDiffAdded /
+ * toolDiffRemoved). The old fallback palette mapped both the "whole-row
+ * background" and the "word-level background" to the same token → identical
+ * values → word-level highlights (diff.ts:645-646 paints BG_*_W on top of
+ * BG_*) were completely invisible under any non-CC truecolor theme.
  *
- * 修复：token 解析出来时当作「词级」鲜艳色，整行底色由它向画布混出更暗/更浅的
- * 一档；token 未定义时才退回 CC 自带的已区分的硬编码对。
+ * Fix: the resolved token is treated as the vivid "word-level" color, and the
+ * whole-row background is mixed from it toward the canvas one step darker/lighter;
+ * only when the token is undefined do we fall back to CC's own already-distinct
+ * hardcoded pair.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolvePalette } from "../extension/palette.js";
 
-/** 造一个 tokenFg：给定 token → 真彩 fg 转义。 */
+/** Build a tokenFg: given token → truecolor fg escape. */
 function tokenFgFrom(map: Record<string, string>): (token: string) => string | undefined {
 	return (token) => {
 		const hex = map[token];
@@ -25,18 +28,18 @@ function tokenFgFrom(map: Record<string, string>): (token: string) => string | u
 	};
 }
 
-test("非 CC 主题：diff 整行底色与词级底色必须不同（否则词级高亮不可见）", () => {
+test("non-CC themes: whole-row and word-level diff backgrounds must differ (else word highlight is invisible)", () => {
 	const tokenFg = tokenFgFrom({ toolDiffAdded: "#33AA55", toolDiffRemoved: "#CC4455" });
 	const p = resolvePalette("some-random-dark-theme", tokenFg);
-	assert.equal(p.isCcTheme, false, "这应该走 fallback 分支");
-	assert.notEqual(p.cc.diffAddedBg, p.cc.diffAddedWord, "add 整行底色 ≠ 词级底色");
-	assert.notEqual(p.cc.diffRemovedBg, p.cc.diffRemovedWord, "del 整行底色 ≠ 词级底色");
-	// 词级色应等于 token 本身（鲜艳档）。
+	assert.equal(p.isCcTheme, false, "this should take the fallback branch");
+	assert.notEqual(p.cc.diffAddedBg, p.cc.diffAddedWord, "add whole-row bg ≠ word-level bg");
+	assert.notEqual(p.cc.diffRemovedBg, p.cc.diffRemovedWord, "del whole-row bg ≠ word-level bg");
+	// The word-level color should equal the token itself (the vivid tier).
 	assert.equal(p.cc.diffAddedWord, "#33aa55");
 	assert.equal(p.cc.diffRemovedWord, "#cc4455");
 });
 
-test("非 CC 主题：整行底色比词级色更暗（dark scheme 向画布混）", () => {
+test("non-CC theme: whole-row bg is darker than the word color (dark scheme mixes toward the canvas)", () => {
 	const tokenFg = tokenFgFrom({ toolDiffAdded: "#33AA55" });
 	const p = resolvePalette("mytheme-dark", tokenFg);
 	const bg = String(p.cc.diffAddedBg);
@@ -47,10 +50,10 @@ test("非 CC 主题：整行底色比词级色更暗（dark scheme 向画布混�
 		const b = parseInt(hex.slice(5, 7), 16);
 		return 0.299 * r + 0.587 * g + 0.114 * b;
 	};
-	assert.ok(lum(bg) < lum(word), "dark 下整行底色应比词级色更暗");
+	assert.ok(lum(bg) < lum(word), "under dark the whole-row bg should be darker than the word color");
 });
 
-test("非 CC light 主题：整行底色比词级色更亮", () => {
+test("non-CC light theme: whole-row bg is lighter than the word color", () => {
 	const tokenFg = tokenFgFrom({ toolDiffAdded: "#33AA55" });
 	const p = resolvePalette("mytheme-light", tokenFg);
 	const lum = (hex: string) => {
@@ -59,10 +62,10 @@ test("非 CC light 主题：整行底色比词级色更亮", () => {
 		const b = parseInt(hex.slice(5, 7), 16);
 		return 0.299 * r + 0.587 * g + 0.114 * b;
 	};
-	assert.ok(lum(String(p.cc.diffAddedBg)) > lum(String(p.cc.diffAddedWord)), "light 下整行底色应比词级色更亮");
+	assert.ok(lum(String(p.cc.diffAddedBg)) > lum(String(p.cc.diffAddedWord)), "under light the whole-row bg should be lighter than the word color");
 });
 
-test("token 未定义时退回 CC 自带的已区分硬编码对", () => {
+test("when the token is undefined, fall back to CC's own distinct hardcoded pair", () => {
 	const p = resolvePalette("bare-dark-theme", () => undefined);
 	assert.equal(p.cc.diffAddedBg, "#225C2B");
 	assert.equal(p.cc.diffAddedWord, "#38A660");
@@ -72,7 +75,7 @@ test("token 未定义时退回 CC 自带的已区分硬编码对", () => {
 	assert.notEqual(p.cc.diffRemovedBg, p.cc.diffRemovedWord);
 });
 
-test("CC 主题走内置表，不受 fallback 逻辑影响", () => {
+test("CC themes use the built-in table, unaffected by the fallback logic", () => {
 	const p = resolvePalette("claude-code-dark", () => undefined);
 	assert.equal(p.isCcTheme, true);
 	assert.equal(p.cc.diffAddedBg, "#225C2B");

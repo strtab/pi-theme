@@ -1,12 +1,14 @@
 /**
  * AUDIT §5 ×3 P1 layout-width diff.ts:197 + ×2 P2 formatting diff.ts:248 —
- * wrapAnsi 按 UTF-16 码元计宽/推进。两个后果：
+ * wrapAnsi measured width and advanced by UTF-16 code units. Two consequences:
  *
- *  1) CJK 行既不换行又被二次加宽：一行 40 个汉字 .length=40 ≤ codeWidth
- *     被判「不用换行」，但实际渲染 80 列，撑破 diff 卡片（列数翻倍）。
- *  2) 换行点把 emoji 的代理对（surrogate pair）劈成两半，留下孤立高位代理。
+ *  1) CJK lines neither wrapped nor were they measured right: a line of 40 CJK
+ *     chars has .length=40 ≤ codeWidth and was judged "no wrap needed", yet
+ *     rendered 80 columns wide, blowing up the diff card (columns doubled).
+ *  2) Wrap points split emoji surrogate pairs in half, leaving lone high surrogates.
  *
- * 修复：wrapAnsi 改按 cell（grapheme + 零宽 ANSI）推进，用 visibleWidth 计宽。
+ * Fix: wrapAnsi now advances by cells (grapheme + zero-width ANSI) and measures
+ * with visibleWidth.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,10 +18,10 @@ import { resolvePalette } from "../extension/palette.js";
 
 const P = resolvePalette("claude-code-dark", () => undefined);
 
-test("CJK add 行按显示宽度换行，任一渲染行都不超过卡片宽度", () => {
-	// 80 个汉字 = 显示 160 列，.length 只有 80。在 120 列卡片（codeWidth 113、
-	// maxRows 2）里必须折行。宽度 <120 时 adaptiveWrapRows=1 是设计内截断，
-	// 不在本测试范围。
+test("CJK add lines wrap by display width; no rendered row exceeds the card width", () => {
+	// 80 CJK characters = 160 display columns while .length is only 80. In a
+	// 120-column card (codeWidth 113, maxRows 2) they must wrap. Truncation via
+	// adaptiveWrapRows=1 below width 120 is by design and out of scope here.
 	const cjk = "宽".repeat(80);
 	const diff: ParsedDiff = {
 		added: 1,
@@ -30,15 +32,15 @@ test("CJK add 行按显示宽度换行，任一渲染行都不超过卡片宽度
 	const rows = renderUnified(P, diff, 120);
 	for (const r of rows) {
 		const w = visibleWidth(stripTerminalSequences(r));
-		assert.ok(w <= 120, `渲染行不得超过卡片宽度 120，实际 ${w}:\n${stripTerminalSequences(r)}`);
+		assert.ok(w <= 120, `rendered rows must not exceed the 120-column card width, got ${w}:\n${stripTerminalSequences(r)}`);
 	}
-	// 而且内容确实被折成了多行（不是被截断丢弃）。
+	// And the content really wrapped into multiple rows (not truncated and dropped).
 	const bodyRows = rows.filter((r) => stripTerminalSequences(r).includes("宽"));
-	assert.ok(bodyRows.length >= 2, `80 个汉字在 120 列卡片里应折成 ≥2 行，实际 ${bodyRows.length} 行`);
+	assert.ok(bodyRows.length >= 2, `80 CJK chars in a 120-column card should wrap into ≥2 rows, got ${bodyRows.length}`);
 });
 
-test("换行点不劈裂 emoji 代理对（无孤立高位代理）", () => {
-	// 一串 emoji，每个 emoji 显示 2 列。够长以在窄卡片里触发折行 + 末行截断。
+test("wrap points do not split emoji surrogate pairs (no lone high surrogates)", () => {
+	// A string of emoji, each 2 display columns wide. Long enough to trigger wrapping + last-row truncation in a narrow card.
 	const emojis = "😀😃😄😁😆😅😂🤣😊😇🙂🙃😉😌😍🥰😘😗😙😚";
 	const content = `x = "${emojis}"`;
 	const diff: ParsedDiff = {
@@ -52,11 +54,11 @@ test("换行点不劈裂 emoji 代理对（无孤立高位代理）", () => {
 		const plain = stripTerminalSequences(r);
 		for (const ch of plain) {
 			const code = ch.charCodeAt(0);
-			// for...of 按 code point 迭代：完整代理对出来是 length 2 的字符串，
-			// 孤立代理才是 length 1 且落在 D800-DFFF。
+			// for...of iterates by code point: an intact surrogate pair comes out as a length-2 string;
+			// a lone surrogate is length 1 and lands in D800-DFFF.
 			assert.ok(
 				!(code >= 0xd800 && code <= 0xdfff && ch.length === 1),
-				`渲染行含被劈裂的代理: U+${code.toString(16)} 于 ${JSON.stringify(plain)}`,
+				`rendered row contains a split surrogate: U+${code.toString(16)} in ${JSON.stringify(plain)}`,
 			);
 		}
 	}

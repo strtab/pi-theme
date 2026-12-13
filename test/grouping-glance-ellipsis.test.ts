@@ -1,15 +1,17 @@
 /**
- * AUDIT §5:722 (P3 ×3) — glance 行把 bash 命令硬切到 72 字符且不加省略号，看起来
- * 像命令本身就是那样。修复：超长命令截断后追加 `…`。
+ * AUDIT §5:722 (P3 ×3) — glance rows hard-cut bash commands at 72 characters
+ * without an ellipsis, making it look like the command itself was truncated.
+ * Fix: overlong commands get `…` appended after truncation.
  *
- * 断言：展开视图里超长 bash 命令的 glance 行以 `…` 结尾；短命令不加 `…`。
+ * Assertion: in the expanded view, the glance row of an overlong bash command
+ * ends with `…`; short commands get no `…`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakePi, FakeTheme, loadExtension, makeToolCtx } from "./harness.js";
 import { plainText, plain } from "./helpers.js";
 
-test("超长 bash 命令 glance 行以 … 结尾（不再像命令原样截断）", async () => {
+test("overlong bash command glance row ends with … (no more looks-like-the-raw-command truncation)", async () => {
 	const pi = new FakePi();
 	await loadExtension(pi);
 	await pi.emit("session_start", { reason: "startup" });
@@ -25,12 +27,12 @@ test("超长 bash 命令 glance 行以 … 结尾（不再像命令原样截断�
 	const theme = new FakeTheme();
 	const { ctx } = makeToolCtx({ toolCallId: "b1", args: { command: longCmd }, expanded: true, isPartial: false });
 	const lines = plain(bash.renderCall({ command: longCmd }, theme, ctx), 200);
-	// 第一个成员的 glance 行（含长命令）应以 … 结尾。
+	// The first member's glance row (with the long command) should end with ….
 	const glance = lines.find((l) => /Bash\(/.test(l) && l.includes("cat a/very/long"));
-	assert.ok(glance, `应有长命令 glance 行，实际:\n${lines.join("\n")}`);
-	assert.match(glance!.trimEnd(), /…\)$/, `长命令 glance 行应以 …) 结尾，实际: ${JSON.stringify(glance)}`);
-	// 短命令不加 …。
+	assert.ok(glance, `there should be a long-command glance row, got:\n${lines.join("\n")}`);
+	assert.match(glance!.trimEnd(), /…\)$/, `the long-command glance row should end with …), got: ${JSON.stringify(glance)}`);
+	// Short commands get no ….
 	const shortGlance = lines.find((l) => l.includes("cat short"));
-	assert.ok(shortGlance, "应有短命令 glance 行");
-	assert.doesNotMatch(shortGlance!, /…/, `短命令不应有 …，实际: ${JSON.stringify(shortGlance)}`);
+	assert.ok(shortGlance, "there should be a short-command glance row");
+	assert.doesNotMatch(shortGlance!, /…/, `short commands should have no …, got: ${JSON.stringify(shortGlance)}`);
 });

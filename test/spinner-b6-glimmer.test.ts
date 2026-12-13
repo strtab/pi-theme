@@ -1,9 +1,11 @@
 /**
- * AUDIT §6（spinner glimmer 扫光）— CC spinner 最标志性的效果，pi 完全没有。
+ * AUDIT §6 (spinner glimmer sweep) — CC's most recognizable effect, entirely
+ * missing from pi.
  *
- * CC SpinnerAnimationRow.tsx:139-147 + GlimmerMessage.tsx:103-141：verb 上有一道
- * shimmer 高光，随 useAnimationFrame(50) 时钟以 200ms/列的速度从右向左扫过，扫到
- * 屏外再回卷。扫光落点 ±1 列用 shimmer 色，其余用 accent 色。
+ * CC SpinnerAnimationRow.tsx:139-147 + GlimmerMessage.tsx:103-141: a shimmer
+ * highlight sweeps across the verb right-to-left at 200ms/column driven by the
+ * useAnimationFrame(50) clock, wrapping back around once it leaves the screen.
+ * The sweep position ±1 column uses the shimmer color, the rest the accent.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,33 +17,34 @@ const marking: SpinnerPaint = {
 	dim: (s) => `D[${s}]`,
 };
 
-test("扫光落点 ±1 列用 shimmer，其余用 accent", () => {
-	// glimmerIndex=3，message "Cook…"（5 列）：第 2..4 列（ok…）是 shimmer。
+test("sweep position ±1 column uses shimmer, the rest uses accent", () => {
+	// glimmerIndex=3, message "Cook…" (5 cols): columns 2..4 (ok…) are shimmer.
 	assert.equal(glimmerMessage("Cook…", 3, marking), "A[Co]S[ok…]");
 });
 
-test("扫光扫到屏外：整段回落 accent，无 shimmer 段", () => {
+test("sweep offscreen: the whole span falls back to accent, no shimmer segment", () => {
 	assert.equal(glimmerMessage("Cook…", 15, marking), "A[Cook…]");
 	assert.equal(glimmerMessage("Cook…", -5, marking), "A[Cook…]");
 });
 
-test("随时间从右向左扫：shimmer 段的列位随 timeMs 增大而左移", () => {
-	// 用 shimmer 包裹标记，找出高光段首次出现的字符位置随时间左移。
+test("sweeps right-to-left over time: the shimmer segment's column moves left as timeMs grows", () => {
+	// Mark with shimmer wrappers and find where the highlight first appears; it moves left over time.
 	const paint: SpinnerPaint = { accent: (s) => s, shimmer: (s) => `<${s}>`, dim: (s) => s };
 	function shimmerCol(timeMs: number): number {
 		const line = buildSpinnerLine({ verb: "Abcdefgh", timeMs, columns: 80 }, paint);
 		return line.indexOf("<");
 	}
-	// 扫光从右侧进入 verb（~2200ms 落在最右字符），逐步左移（~3400ms 更靠左）。
+	// The sweep enters the verb from the right (~2200ms lands on the rightmost char),
+	// then moves left (~3400ms is further left).
 	const early = shimmerCol(2200);
 	const later = shimmerCol(3400);
-	assert.ok(early > 0, `早期扫光应已进入 verb 右侧：early=${early}`);
-	assert.ok(later > 0 && later < early, `扫光应从右向左：early=${early} later=${later}`);
+	assert.ok(early > 0, `early sweep should have entered the verb's right side: early=${early}`);
+	assert.ok(later > 0 && later < early, `sweep should move right-to-left: early=${early} later=${later}`);
 });
 
-test("glimmer 不改变可见文本，只改变着色", () => {
+test("glimmer changes only coloring, never the visible text", () => {
 	const paint: SpinnerPaint = { accent: (s) => s, shimmer: (s) => s, dim: (s) => s };
 	const line = buildSpinnerLine({ verb: "Cooking", timeMs: 350, columns: 80 }, paint);
-	// 行尾如今接 dim byline（(0s · esc to interrupt)）,verb 段本身必须完整。
-	assert.ok(line.includes("Cooking…"), `可见文本应完整：${line}`);
+	// The row now ends with a dim byline ((0s · esc to interrupt)); the verb span itself must be intact.
+	assert.ok(line.includes("Cooking…"), `visible text should be intact: ${line}`);
 });

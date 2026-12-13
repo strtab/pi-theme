@@ -3,11 +3,12 @@
  *
  * Before the fix: the result body went through pi-tui Text(paddingX=0), and long
  * logical lines word-wrapped with continuations falling back to column 0, breaking
- * the 5-column `⎿  ` hanging indent. Now CachedTextComponent does its own
+ * the 5-column `⎿  ` hanging indent. Now CachedTextComponent does its own wrapping.
  *
  * Note: result-body wrapping is now aligned with CC (terminal.ts:19-60 wrapText) —
  * hard column cuts instead of word wraps, so a continuation's content can itself start
  * with a space (CC only trimEnds). Assertions therefore check "gutter is exactly 5
+ * columns" instead of "content starts at column 6".
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -32,7 +33,7 @@ test("single very long result line: continuations indent to column 5, not back t
 assert.ok(lines.length >= 2, `should wrap to multiple lines, got ${lines.length} rows:\n${lines.join("\n")}`);
 // Line 0 is `  ⎿  <content>`; continuation gutters are exactly 5 columns (content
 // starts at column 6; hard column cuts may leave a leading space, so no non-whitespace assertion).
-	assert.match(lines[0]!, /^ {2}⎿ {2}\S/, `首行应带 ⎿ lead:\n${lines[0]}`);
+	assert.match(lines[0]!, /^ {2}⎿ {2}\S/, `first line should carry the ⎿ lead:\n${lines[0]}`);
 	for (let i = 1; i < lines.length; i++) {
 assert.match(lines[i]!, /^ {5}/, `continuation ${i} should indent to column 5:\n[${lines[i]}]`);
 assert.doesNotMatch(lines[i]!, /^ {6,}\S*$/, `continuation ${i} should not be over-indented:\n[${lines[i]}]`);
