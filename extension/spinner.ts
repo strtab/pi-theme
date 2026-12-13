@@ -23,9 +23,9 @@ import { fg as paletteFg, resolvePalette } from "./palette.js";
 import { getSpinnerConfig, hexPainter, reloadSpinnerConfig } from "./spinner-config.js";
 
 function spinnerFrames(): string[] {
-	const cfg = getSpinnerConfig();
-	const base = cfg.frames?.length ? cfg.frames : ["·", "✢", "✻"];
-	return cfg.pingPong === false ? base : [...base, ...[...base].reverse()];
+  const cfg = getSpinnerConfig();
+  const base = cfg.frames?.length ? cfg.frames : ["·", "✢", "✻"];
+  return cfg.pingPong === false ? base : [...base, ...[...base].reverse()];
 }
 
 // CC useAnimationFrame(50): the whole row is repainted at 20fps.
@@ -35,50 +35,50 @@ const GLIMMER_MS = 200;
 
 // claude-code-main/src/constants/spinnerVerbs.ts — SPINNER_VERBS, full list.
 const VERBS = [
-	"Accomplishing", "Actioning", "Actualizing", "Architecting", "Baking", "Beaming",
-	"Beboppin'", "Befuddling", "Billowing", "Blanching", "Bloviating", "Boogieing",
-	"Boondoggling", "Booping", "Bootstrapping", "Brewing", "Bunning", "Burrowing",
-	"Calculating", "Canoodling", "Caramelizing", "Cascading", "Catapulting", "Cerebrating",
-	"Channeling", "Channelling", "Choreographing", "Churning", "Clauding", "Coalescing",
-	"Cogitating", "Combobulating", "Composing", "Computing", "Concocting", "Considering",
-	"Contemplating", "Cooking", "Crafting", "Creating", "Crunching", "Crystallizing",
-	"Cultivating", "Deciphering", "Deliberating", "Determining", "Dilly-dallying",
-	"Discombobulating", "Doing", "Doodling", "Drizzling", "Ebbing", "Effecting",
-	"Elucidating", "Embellishing", "Enchanting", "Envisioning", "Evaporating",
-	"Fermenting", "Fiddle-faddling", "Finagling", "Flambéing", "Flibbertigibbeting",
-	"Flowing", "Flummoxing", "Fluttering", "Forging", "Forming", "Frolicking",
-	"Frosting", "Gallivanting", "Galloping", "Garnishing", "Generating", "Gesticulating",
-	"Germinating", "Gitifying", "Grooving", "Gusting", "Harmonizing", "Hashing",
-	"Hatching", "Herding", "Honking", "Hullaballooing", "Hyperspacing", "Ideating",
-	"Imagining", "Improvising", "Incubating", "Inferring", "Infusing", "Ionizing",
-	"Jitterbugging", "Julienning", "Kneading", "Leavening", "Levitating", "Lollygagging",
-	"Manifesting", "Marinating", "Meandering", "Metamorphosing", "Misting", "Moonwalking",
-	"Moseying", "Mulling", "Mustering", "Musing", "Nebulizing", "Nesting",
-	"Newspapering", "Noodling", "Nucleating", "Orbiting", "Orchestrating", "Osmosing",
-	"Perambulating", "Percolating", "Perusing", "Philosophising", "Photosynthesizing",
-	"Pollinating", "Pondering", "Pontificating", "Pouncing", "Precipitating",
-	"Prestidigitating", "Processing", "Proofing", "Propagating", "Puttering", "Puzzling",
-	"Quantumizing", "Razzle-dazzling", "Razzmatazzing", "Recombobulating", "Reticulating",
-	"Roosting", "Ruminating", "Sautéing", "Scampering", "Schlepping", "Scurrying",
-	"Seasoning", "Shenaniganing", "Shimmying", "Simmering", "Skedaddling", "Sketching",
-	"Slithering", "Smooshing", "Sock-hopping", "Spelunking", "Spinning", "Sprouting",
-	"Stewing", "Sublimating", "Swirling", "Swooping", "Symbioting", "Synthesizing",
-	"Tempering", "Thinking", "Thundering", "Tinkering", "Tomfoolering", "Topsy-turvying",
-	"Transfiguring", "Transmuting", "Twisting", "Undulating", "Unfurling", "Unravelling",
-	"Vibing", "Waddling", "Wandering", "Warping", "Whatchamacalliting", "Whirlpooling",
-	"Whirring", "Whisking", "Wibbling", "Working", "Wrangling", "Zesting", "Zigzagging",
+  "Accomplishing", "Actioning", "Actualizing", "Architecting", "Baking", "Beaming",
+  "Beboppin'", "Befuddling", "Billowing", "Blanching", "Bloviating", "Boogieing",
+  "Boondoggling", "Booping", "Bootstrapping", "Brewing", "Bunning", "Burrowing",
+  "Calculating", "Canoodling", "Caramelizing", "Cascading", "Catapulting", "Cerebrating",
+  "Channeling", "Channelling", "Choreographing", "Churning", "Clauding", "Coalescing",
+  "Cogitating", "Combobulating", "Composing", "Computing", "Concocting", "Considering",
+  "Contemplating", "Cooking", "Crafting", "Creating", "Crunching", "Crystallizing",
+  "Cultivating", "Deciphering", "Deliberating", "Determining", "Dilly-dallying",
+  "Discombobulating", "Doing", "Doodling", "Drizzling", "Ebbing", "Effecting",
+  "Elucidating", "Embellishing", "Enchanting", "Envisioning", "Evaporating",
+  "Fermenting", "Fiddle-faddling", "Finagling", "Flambéing", "Flibbertigibbeting",
+  "Flowing", "Flummoxing", "Fluttering", "Forging", "Forming", "Frolicking",
+  "Frosting", "Gallivanting", "Galloping", "Garnishing", "Generating", "Gesticulating",
+  "Germinating", "Gitifying", "Grooving", "Gusting", "Harmonizing", "Hashing",
+  "Hatching", "Herding", "Honking", "Hullaballooing", "Hyperspacing", "Ideating",
+  "Imagining", "Improvising", "Incubating", "Inferring", "Infusing", "Ionizing",
+  "Jitterbugging", "Julienning", "Kneading", "Leavening", "Levitating", "Lollygagging",
+  "Manifesting", "Marinating", "Meandering", "Metamorphosing", "Misting", "Moonwalking",
+  "Moseying", "Mulling", "Mustering", "Musing", "Nebulizing", "Nesting",
+  "Newspapering", "Noodling", "Nucleating", "Orbiting", "Orchestrating", "Osmosing",
+  "Perambulating", "Percolating", "Perusing", "Philosophising", "Photosynthesizing",
+  "Pollinating", "Pondering", "Pontificating", "Pouncing", "Precipitating",
+  "Prestidigitating", "Processing", "Proofing", "Propagating", "Puttering", "Puzzling",
+  "Quantumizing", "Razzle-dazzling", "Razzmatazzing", "Recombobulating", "Reticulating",
+  "Roosting", "Ruminating", "Sautéing", "Scampering", "Schlepping", "Scurrying",
+  "Seasoning", "Shenaniganing", "Shimmying", "Simmering", "Skedaddling", "Sketching",
+  "Slithering", "Smooshing", "Sock-hopping", "Spelunking", "Spinning", "Sprouting",
+  "Stewing", "Sublimating", "Swirling", "Swooping", "Symbioting", "Synthesizing",
+  "Tempering", "Thinking", "Thundering", "Tinkering", "Tomfoolering", "Topsy-turvying",
+  "Transfiguring", "Transmuting", "Twisting", "Undulating", "Unfurling", "Unravelling",
+  "Vibing", "Waddling", "Wandering", "Warping", "Whatchamacalliting", "Whirlpooling",
+  "Whirring", "Whisking", "Wibbling", "Working", "Wrangling", "Zesting", "Zigzagging",
 ] as const;
 
 function sampleVerb(): string {
-	const cfg = getSpinnerConfig();
-	if (cfg.verb) return cfg.verb;
-	const pool: readonly string[] = cfg.verbs?.length ? cfg.verbs : VERBS;
-	return pool[Math.floor(Math.random() * pool.length)] ?? "Working";
+  const cfg = getSpinnerConfig();
+  if (cfg.verb) return cfg.verb;
+  const pool: readonly string[] = cfg.verbs?.length ? cfg.verbs : VERBS;
+  return pool[Math.floor(Math.random() * pool.length)] ?? "Working";
 }
 
 /** The active turn's spinner verb (for other modules restoring the working message). */
 export function currentWorkingVerb(): string {
-	return verb;
+  return verb;
 }
 
 // Tool-name → spinner phase. While a tool from a set is executing, the spinner
@@ -90,12 +90,12 @@ const WRITE_TOOLS = new Set(["write", "edit"]);
 
 /** Phase label for the set of currently-running tool names, or null. */
 export function toolPhase(activeToolNames: Iterable<string>): "Reading" | "Writing" | null {
-	let reading = false;
-	for (const name of activeToolNames) {
-		if (WRITE_TOOLS.has(name)) return "Writing";
-		if (READ_TOOLS.has(name)) reading = true;
-	}
-	return reading ? "Reading" : null;
+  let reading = false;
+  for (const name of activeToolNames) {
+    if (WRITE_TOOLS.has(name)) return "Writing";
+    if (READ_TOOLS.has(name)) reading = true;
+  }
+  return reading ? "Reading" : null;
 }
 
 let verb = sampleVerb();
@@ -106,12 +106,12 @@ let verb = sampleVerb();
 
 /** Color functions for one frame — resolved from the *live* theme each tick. */
 export interface SpinnerPaint {
-	/** claude brand orange (CC messageColor 'claude'). */
-	accent: (s: string) => string;
-	/** claude shimmer (CC shimmerColor 'claudeShimmer'). */
-	shimmer: (s: string) => string;
-	/** CC's dimColor. */
-	dim: (s: string) => string;
+  /** claude brand orange (CC messageColor 'claude'). */
+  accent: (s: string) => string;
+  /** claude shimmer (CC shimmerColor 'claudeShimmer'). */
+  shimmer: (s: string) => string;
+  /** CC's dimColor. */
+  dim: (s: string) => string;
 }
 
 /** CC Spinner.tsx:125 — "thinking" while a block is open, then the finished
@@ -119,42 +119,42 @@ export interface SpinnerPaint {
 export type ThinkingStatus = "thinking" | number | null;
 
 export interface SpinnerFrameState {
-	verb: string;
-	/** Milliseconds since the request (agent loop) started. */
-	timeMs: number;
-	columns: number;
-	/** Cumulative downstream (output) tokens this request; segment hidden when 0/undefined. */
-	tokens?: number;
-	/** CC thinkingStatus (Spinner.tsx:125). */
-	thinkingStatus?: ThinkingStatus;
-	/** CC getEffortSuffix (effort.ts:188): ` with high effort`, "" when unset. */
-	effortSuffix?: string;
-	/** How long the current thinking block has been open — drives the
-	 *  "almost done thinking" wording on long thinks. */
-	thinkingElapsedMs?: number;
+  verb: string;
+  /** Milliseconds since the request (agent loop) started. */
+  timeMs: number;
+  columns: number;
+  /** Cumulative downstream (output) tokens this request; segment hidden when 0/undefined. */
+  tokens?: number;
+  /** CC thinkingStatus (Spinner.tsx:125). */
+  thinkingStatus?: ThinkingStatus;
+  /** CC getEffortSuffix (effort.ts:188): ` with high effort`, "" when unset. */
+  effortSuffix?: string;
+  /** How long the current thinking block has been open — drives the
+   *  "almost done thinking" wording on long thinks. */
+  thinkingElapsedMs?: number;
 }
 
 /** CC-style compact token count: 847 → "847", 1234 → "1.2k", 25600 → "26k". */
 export function formatTokenCount(n: number): string {
-	if (n < 1000) return String(n);
-	if (n < 10_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-	return `${Math.round(n / 1000)}k`;
+  if (n < 1000) return String(n);
+  if (n < 10_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return `${Math.round(n / 1000)}k`;
 }
 
 /** Elapsed time for the spinner byline: 12s / 1m 5s / 1h 2m 3s. */
 export function formatElapsed(ms: number): string {
-	const total = Math.max(0, Math.floor(ms / 1000));
-	const h = Math.floor(total / 3600);
-	const m = Math.floor((total % 3600) / 60);
-	const s = total % 60;
-	if (h > 0) return `${h}h ${m}m ${s}s`;
-	if (m > 0) return `${m}m ${s}s`;
-	return `${s}s`;
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
 }
 
 /** Visible width of a plain (ANSI-free) verb/label — spinner text is width-1 per code point. */
 function plainWidth(s: string): number {
-	return [...s].length;
+  return [...s].length;
 }
 
 /**
@@ -164,24 +164,24 @@ function plainWidth(s: string): number {
  * message renders in the base color.
  */
 export function glimmerMessage(message: string, glimmerIndex: number, paint: SpinnerPaint): string {
-	const chars = [...message];
-	const messageWidth = chars.length;
-	const shimmerStart = glimmerIndex - 1;
-	const shimmerEnd = glimmerIndex + 1;
-	if (shimmerStart >= messageWidth || shimmerEnd < 0) return paint.accent(message);
+  const chars = [...message];
+  const messageWidth = chars.length;
+  const shimmerStart = glimmerIndex - 1;
+  const shimmerEnd = glimmerIndex + 1;
+  if (shimmerStart >= messageWidth || shimmerEnd < 0) return paint.accent(message);
 
-	const clampedStart = Math.max(0, shimmerStart);
-	let before = "";
-	let shim = "";
-	let after = "";
-	let col = 0;
-	for (const ch of chars) {
-		if (col + 1 <= clampedStart) before += ch;
-		else if (col > shimmerEnd) after += ch;
-		else shim += ch;
-		col += 1;
-	}
-	return (before ? paint.accent(before) : "") + (shim ? paint.shimmer(shim) : "") + (after ? paint.accent(after) : "");
+  const clampedStart = Math.max(0, shimmerStart);
+  let before = "";
+  let shim = "";
+  let after = "";
+  let col = 0;
+  for (const ch of chars) {
+    if (col + 1 <= clampedStart) before += ch;
+    else if (col > shimmerEnd) after += ch;
+    else shim += ch;
+    col += 1;
+  }
+  return (before ? paint.accent(before) : "") + (shim ? paint.shimmer(shim) : "") + (after ? paint.accent(after) : "");
 }
 
 // CC SpinnerAnimationRow.tsx:24-35 — the in-progress thinking segment breathes
@@ -193,12 +193,12 @@ const THINKING_DELAY_MS = 3000;
 const THINKING_GLOW_PERIOD_S = 2;
 
 function thinkingGlowPaint(timeMs: number): (s: string) => string {
-	const opacity =
-		timeMs < THINKING_DELAY_MS
-			? 0
-			: (Math.sin((((timeMs - THINKING_DELAY_MS) / 1000) * (Math.PI * 2)) / THINKING_GLOW_PERIOD_S) + 1) / 2;
-	const v = Math.round(THINKING_INACTIVE_GRAY + (THINKING_SHIMMER_GRAY - THINKING_INACTIVE_GRAY) * opacity);
-	return (s) => `\x1b[38;2;${v};${v};${v}m${s}\x1b[39m`;
+  const opacity =
+    timeMs < THINKING_DELAY_MS
+      ? 0
+      : (Math.sin((((timeMs - THINKING_DELAY_MS) / 1000) * (Math.PI * 2)) / THINKING_GLOW_PERIOD_S) + 1) / 2;
+  const v = Math.round(THINKING_INACTIVE_GRAY + (THINKING_SHIMMER_GRAY - THINKING_INACTIVE_GRAY) * opacity);
+  return (s) => `\x1b[38;2;${v};${v};${v}m${s}\x1b[39m`;
 }
 
 /**
@@ -209,10 +209,10 @@ function thinkingGlowPaint(timeMs: number): (s: string) => string {
  * thinking-token budget, which pi does not expose).
  */
 export function thinkingWording(blockElapsedMs: number): string {
-	if (blockElapsedMs >= 120_000) return "almost done thinking";
-	if (blockElapsedMs >= 60_000) return "thinking some more";
-	if (blockElapsedMs >= 30_000) return "thinking more";
-	return "thinking";
+  if (blockElapsedMs >= 120_000) return "almost done thinking";
+  if (blockElapsedMs >= 60_000) return "thinking some more";
+  if (blockElapsedMs >= 30_000) return "thinking more";
+  return "thinking";
 }
 
 /**
@@ -232,65 +232,65 @@ export function thinkingWording(blockElapsedMs: number): string {
  * byline renders `(thinking)` in the glow color (CC:193,210-211).
  */
 export function buildSpinnerLine(state: SpinnerFrameState, paint: SpinnerPaint): string {
-	const message = `${state.verb}…`;
-	const messageWidth = plainWidth(message);
+  const message = `${state.verb}…`;
+  const messageWidth = plainWidth(message);
   const cfg = getSpinnerConfig();
   const spinner = spinnerFrames();
   const frame = Math.floor(state.timeMs / (cfg.frameMs ?? 300)) % spinner.length;
   const glyph = paint.accent(spinner[frame] ?? "✻");
 
-	// Glimmer sweep — CC SpinnerAnimationRow.tsx:139-147 (non-requesting branch):
-	// glimmerIndex = messageWidth + 10 - (cyclePosition % cycleLength), sweeping
-	// right→left across the verb, then off the left edge and back.
-	const cycleLength = messageWidth + 20;
-	const cyclePosition = Math.floor(state.timeMs / GLIMMER_MS);
-	const glimmerIndex = messageWidth + 10 - (cyclePosition % cycleLength);
+  // Glimmer sweep — CC SpinnerAnimationRow.tsx:139-147 (non-requesting branch):
+  // glimmerIndex = messageWidth + 10 - (cyclePosition % cycleLength), sweeping
+  // right→left across the verb, then off the left edge and back.
+  const cycleLength = messageWidth + 20;
+  const cyclePosition = Math.floor(state.timeMs / GLIMMER_MS);
+  const glimmerIndex = messageWidth + 10 - (cyclePosition % cycleLength);
   const verbSpan = cfg.glimmer === false ? paint.accent(message) : glimmerMessage(message, glimmerIndex, paint);
 
-	// --- Byline (CC SpinnerAnimationRow.tsx:163-215) -----------------------
-	const status = state.thinkingStatus ?? null;
-	const effortSuffix = state.effortSuffix ?? "";
-	let thinkingText =
-		status === "thinking"
-			? `${thinkingWording(state.thinkingElapsedMs ?? 0)}${effortSuffix}`
-			: typeof status === "number"
-				? `thought for ${Math.max(1, Math.round(status / 1000))}s`
-				: null;
+  // --- Byline (CC SpinnerAnimationRow.tsx:163-215) -----------------------
+  const status = state.thinkingStatus ?? null;
+  const effortSuffix = state.effortSuffix ?? "";
+  let thinkingText =
+    status === "thinking"
+      ? `${thinkingWording(state.thinkingElapsedMs ?? 0)}${effortSuffix}`
+      : typeof status === "number"
+        ? `thought for ${Math.max(1, Math.round(status / 1000))}s`
+        : null;
 
-	const timerText = formatElapsed(state.timeMs);
+  const timerText = formatElapsed(state.timeMs);
   const tokensText =
     cfg.showTokens !== false && state.tokens && state.tokens > 0 ? `↓ ${formatTokenCount(state.tokens)} tokens` : null;
 
-	// Progressive width gating (CC:176-196). `2 + messageWidth` = glyph+space+verb;
-	// CC reserves 5 more for parens/margin. SEP is " · ".
-	const SEP = 3;
-	const availableSpace = state.columns - (2 + messageWidth) - 5;
-	let thinkingWidth = thinkingText ? plainWidth(thinkingText) : 0;
-	let showThinking = thinkingText !== null && availableSpace > thinkingWidth;
-	if (!showThinking && status === "thinking" && effortSuffix && availableSpace > plainWidth("thinking")) {
-		thinkingText = "thinking";
-		thinkingWidth = plainWidth(thinkingText);
-		showThinking = true;
-	}
-	const usedAfterThinking = showThinking ? thinkingWidth + SEP : 0;
+  // Progressive width gating (CC:176-196). `2 + messageWidth` = glyph+space+verb;
+  // CC reserves 5 more for parens/margin. SEP is " · ".
+  const SEP = 3;
+  const availableSpace = state.columns - (2 + messageWidth) - 5;
+  let thinkingWidth = thinkingText ? plainWidth(thinkingText) : 0;
+  let showThinking = thinkingText !== null && availableSpace > thinkingWidth;
+  if (!showThinking && status === "thinking" && effortSuffix && availableSpace > plainWidth("thinking")) {
+    thinkingText = "thinking";
+    thinkingWidth = plainWidth(thinkingText);
+    showThinking = true;
+  }
+  const usedAfterThinking = showThinking ? thinkingWidth + SEP : 0;
   const showTimer = cfg.showTimer !== false && availableSpace > usedAfterThinking + plainWidth(timerText);
-	const usedAfterTimer = usedAfterThinking + (showTimer ? plainWidth(timerText) + SEP : 0);
-	const showTokens = tokensText !== null && availableSpace > usedAfterTimer + plainWidth(tokensText);
+  const usedAfterTimer = usedAfterThinking + (showTimer ? plainWidth(timerText) + SEP : 0);
+  const showTokens = tokensText !== null && availableSpace > usedAfterTimer + plainWidth(tokensText);
 
-	const thinkingPaint = status === "thinking" ? thinkingGlowPaint(state.timeMs) : paint.dim;
-	const parts: string[] = [];
-	if (showTimer) parts.push(paint.dim(timerText));
-	if (showTokens && tokensText) parts.push(paint.dim(tokensText));
-	if (showThinking && thinkingText) parts.push(thinkingPaint(thinkingText));
+  const thinkingPaint = status === "thinking" ? thinkingGlowPaint(state.timeMs) : paint.dim;
+  const parts: string[] = [];
+  if (showTimer) parts.push(paint.dim(timerText));
+  if (showTokens && tokensText) parts.push(paint.dim(tokensText));
+  if (showThinking && thinkingText) parts.push(thinkingPaint(thinkingText));
 
-	let byline = "";
-	if (parts.length > 0) {
-		byline =
-			showThinking && status === "thinking" && !showTimer && !showTokens
-				? ` ${thinkingPaint(`(${thinkingText})`)}`
-				: ` ${paint.dim("(")}${parts.join(paint.dim(" · "))}${paint.dim(")")}`;
-	}
-	return `${glyph} ${verbSpan}${byline}`;
+  let byline = "";
+  if (parts.length > 0) {
+    byline =
+      showThinking && status === "thinking" && !showTimer && !showTokens
+        ? ` ${thinkingPaint(`(${thinkingText})`)}`
+        : ` ${paint.dim("(")}${parts.join(paint.dim(" · "))}${paint.dim(")")}`;
+  }
+  return `${glyph} ${verbSpan}${byline}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -300,68 +300,68 @@ export function buildSpinnerLine(state: SpinnerFrameState, paint: SpinnerPaint):
 /** CC getEffortSuffix (effort.ts:188-196): ` with ${level} effort`, "" when no
  *  effort applies. pi always has a thinking level; off/none map to "". */
 function effortSuffixFor(level: string | undefined): string {
-	if (!level || level === "none" || level === "off") return "";
-	return ` with ${level} effort`;
+  if (!level || level === "none" || level === "off") return "";
+  return ` with ${level} effort`;
 }
 
 export function registerSpinner(pi: ExtensionAPI): void {
-	let animStartMs = 0;
-	let timer: ReturnType<typeof setInterval> | null = null;
-	// Downstream token tally for the request: settled messages + streaming one.
-	let settledTokens = 0;
-	let streamTokens = 0;
-	// CC Spinner.tsx:125-158 — thinking status state machine. Each state shows
-	// for a minimum of 2s to avoid jank: an open block reports "thinking"; on
-	// close, once the 2s minimum has passed, the block's duration shows as
-	// `thought for Ns` for 2s and then clears.
-	let thinkingStatus: ThinkingStatus = null;
-	let thinkingStartMs: number | null = null;
-	let effortSuffix = "";
-	let thinkingShowTimer: ReturnType<typeof setTimeout> | null = null;
-	let thinkingClearTimer: ReturnType<typeof setTimeout> | null = null;
-	let repaintScheduled = false;
-	// Active tool executions (toolCallId → tool name) drive the Reading/Writing label.
-	const activeTools = new Map<string, string>();
+  let animStartMs = 0;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  // Downstream token tally for the request: settled messages + streaming one.
+  let settledTokens = 0;
+  let streamTokens = 0;
+  // CC Spinner.tsx:125-158 — thinking status state machine. Each state shows
+  // for a minimum of 2s to avoid jank: an open block reports "thinking"; on
+  // close, once the 2s minimum has passed, the block's duration shows as
+  // `thought for Ns` for 2s and then clears.
+  let thinkingStatus: ThinkingStatus = null;
+  let thinkingStartMs: number | null = null;
+  let effortSuffix = "";
+  let thinkingShowTimer: ReturnType<typeof setTimeout> | null = null;
+  let thinkingClearTimer: ReturnType<typeof setTimeout> | null = null;
+  let repaintScheduled = false;
+  // Active tool executions (toolCallId → tool name) drive the Reading/Writing label.
+  const activeTools = new Map<string, string>();
 
-	function clearThinkingTimers(): void {
-		if (thinkingShowTimer) {
-			clearTimeout(thinkingShowTimer);
-			thinkingShowTimer = null;
-		}
-		if (thinkingClearTimer) {
-			clearTimeout(thinkingClearTimer);
-			thinkingClearTimer = null;
-		}
-	}
+  function clearThinkingTimers(): void {
+    if (thinkingShowTimer) {
+      clearTimeout(thinkingShowTimer);
+      thinkingShowTimer = null;
+    }
+    if (thinkingClearTimer) {
+      clearTimeout(thinkingClearTimer);
+      thinkingClearTimer = null;
+    }
+  }
 
-	function beginThinking(): void {
-		if (thinkingStartMs !== null) return;
-		clearThinkingTimers();
-		thinkingStartMs = Date.now();
-		thinkingStatus = "thinking";
-	}
+  function beginThinking(): void {
+    if (thinkingStartMs !== null) return;
+    clearThinkingTimers();
+    thinkingStartMs = Date.now();
+    thinkingStatus = "thinking";
+  }
 
-	function settleThinking(): void {
-		if (thinkingStartMs === null) return;
-		const duration = Date.now() - thinkingStartMs;
-		thinkingStartMs = null;
-		const showDuration = (): void => {
-			thinkingShowTimer = null;
-			thinkingStatus = duration;
-			thinkingClearTimer = setTimeout(() => {
-				thinkingClearTimer = null;
-				thinkingStatus = null;
-			}, 2000);
-			thinkingClearTimer.unref?.();
-		};
-		const remaining = Math.max(0, 2000 - duration);
-		if (remaining > 0) {
-			thinkingShowTimer = setTimeout(showDuration, remaining);
-			thinkingShowTimer.unref?.();
-		} else {
-			showDuration();
-		}
-	}
+  function settleThinking(): void {
+    if (thinkingStartMs === null) return;
+    const duration = Date.now() - thinkingStartMs;
+    thinkingStartMs = null;
+    const showDuration = (): void => {
+      thinkingShowTimer = null;
+      thinkingStatus = duration;
+      thinkingClearTimer = setTimeout(() => {
+        thinkingClearTimer = null;
+        thinkingStatus = null;
+      }, 2000);
+      thinkingClearTimer.unref?.();
+    };
+    const remaining = Math.max(0, 2000 - duration);
+    if (remaining > 0) {
+      thinkingShowTimer = setTimeout(showDuration, remaining);
+      thinkingShowTimer.unref?.();
+    } else {
+      showDuration();
+    }
+  }
 
   function paintFor(theme: Theme): SpinnerPaint {
     // CC messageColor 'claude' / shimmerColor 'claudeShimmer' are BRAND
@@ -383,135 +383,136 @@ export function registerSpinner(pi: ExtensionAPI): void {
     };
   }
 
-	type UiCtx = { hasUI: boolean; ui: { theme: Theme; setWorkingMessage(m?: string): void } };
+  type UiCtx = { hasUI: boolean; ui: { theme: Theme; setWorkingMessage(m?: string): void } };
 
-	function repaint(ctx: UiCtx): void {
-		if (!ctx.hasUI || !timer) return;
-		const line = buildSpinnerLine(
-			{
-				verb: toolPhase(activeTools.values()) ?? verb,
-				timeMs: Date.now() - animStartMs,
-				columns: process.stdout.columns ?? 80,
-				tokens: settledTokens + streamTokens,
-				thinkingStatus,
-				effortSuffix,
-				thinkingElapsedMs: thinkingStartMs !== null ? Date.now() - thinkingStartMs : 0,
-			},
-			paintFor(ctx.ui.theme),
-		);
-		ctx.ui.setWorkingMessage(line);
-	}
+  function repaint(ctx: UiCtx): void {
+    if (!ctx.hasUI || !timer) return;
+    const line = buildSpinnerLine(
+      {
+        verb: toolPhase(activeTools.values()) ?? verb,
+        timeMs: Date.now() - animStartMs,
+        columns: process.stdout.columns ?? 80,
+        tokens: settledTokens + streamTokens,
+        thinkingStatus,
+        effortSuffix,
+        thinkingElapsedMs: thinkingStartMs !== null ? Date.now() - thinkingStartMs : 0,
+      },
+      paintFor(ctx.ui.theme),
+    );
+    ctx.ui.setWorkingMessage(line);
+  }
 
-	/**
-	 * Repaint after the current emit chain: spinner handlers registered before
-	 * thinking.ts run first on the same event, and thinking.ts still writes its
-	 * own working message (legacy path, repainted over within one tick). A
-	 * macrotask puts our full composed row last deterministically.
-	 */
-	function scheduleRepaint(ctx: UiCtx): void {
-		if (repaintScheduled) return;
-		repaintScheduled = true;
-		setTimeout(() => {
-			repaintScheduled = false;
-			repaint(ctx);
-		}, 0);
-	}
+  /**
+   * Repaint after the current emit chain: spinner handlers registered before
+   * thinking.ts run first on the same event, and thinking.ts still writes its
+   * own working message (legacy path, repainted over within one tick). A
+   * macrotask puts our full composed row last deterministically.
+   */
+  function scheduleRepaint(ctx: UiCtx): void {
+    if (repaintScheduled) return;
+    repaintScheduled = true;
+    setTimeout(() => {
+      repaintScheduled = false;
+      repaint(ctx);
+    }, 0);
+  }
 
-	function stopLoop(): void {
-		if (timer) {
-			clearInterval(timer);
-			timer = null;
-		}
-	}
+  function stopLoop(): void {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  }
 
-	pi.on("session_start", async (_event, ctx) => {
-		if (!ctx.hasUI) return;
-		// Hide pi's built-in glyph and its internal timer (loader.js:44,51). We
-		// paint the glyph into the message ourselves so its color tracks the live
-		// theme every tick (fixes AUDIT §5 spinner.ts:74 burn-in).
-		ctx.ui.setWorkingIndicator({ frames: [] });
-		// CC convention: terminal title is `✻ <cwd>`.
-		try {
-			ctx.ui.setTitle(`✻ ${ctx.cwd}`);
-		} catch {
-			/* title is best-effort */
-		}
-	});
+  pi.on("session_start", async (_event, ctx) => {
+    if (!ctx.hasUI) return;
+    // Hide pi's built-in glyph and its internal timer (loader.js:44,51). We
+    // paint the glyph into the message ourselves so its color tracks the live
+    // theme every tick (fixes AUDIT §5 spinner.ts:74 burn-in).
+    ctx.ui.setWorkingIndicator({ frames: [] });
+    // CC convention: terminal title is `✻ <cwd>`.
+    try {
+      ctx.ui.setTitle(`✻ ${ctx.cwd}`);
+    } catch {
+      /* title is best-effort */
+    }
+  });
 
-	// Sample the verb once per request, at agent_start (AUDIT §5 spinner.ts:87 /
-	// §3-2), matching CC's mount-time useState(() => sample(...)) (Spinner.tsx:204).
-	pi.on("agent_start", async (_event, ctx) => {
-		verb = sampleVerb();
+  // Sample the verb once per request, at agent_start (AUDIT §5 spinner.ts:87 /
+  // §3-2), matching CC's mount-time useState(() => sample(...)) (Spinner.tsx:204).
+  pi.on("agent_start", async (_event, ctx) => {
+    // Reload config first so the verb is sampled from fresh settings
     reloadSpinnerConfig();
-		animStartMs = Date.now();
-		settledTokens = 0;
-		streamTokens = 0;
-		clearThinkingTimers();
-		thinkingStatus = null;
-		thinkingStartMs = null;
-		effortSuffix = "";
-		activeTools.clear();
-		if (!ctx.hasUI) return;
-		stopLoop();
-		timer = setInterval(() => repaint(ctx), TICK_MS);
-		// Don't keep the event loop (or test process) alive on the spinner alone.
-		timer.unref?.();
-		repaint(ctx); // first frame synchronously, no blank tick
-	});
+    verb = sampleVerb();
+    animStartMs = Date.now();
+    settledTokens = 0;
+    streamTokens = 0;
+    clearThinkingTimers();
+    thinkingStatus = null;
+    thinkingStartMs = null;
+    effortSuffix = "";
+    activeTools.clear();
+    if (!ctx.hasUI) return;
+    stopLoop();
+    timer = setInterval(() => repaint(ctx), TICK_MS);
+    // Don't keep the event loop (or test process) alive on the spinner alone.
+    timer.unref?.();
+    repaint(ctx); // first frame synchronously, no blank tick
+  });
 
-	// Token + thinking feed for the byline. The streaming AssistantMessage
-	// carries cumulative usage (usage.output) on every event variant; thinking
-	// blocks toggle the byline's thinking segment (verb stays — AUDIT §6 P1).
-	pi.on("message_update", async (event, ctx) => {
-		const ame = event.assistantMessageEvent as
-			| { type?: string; partial?: { usage?: { output?: number } }; message?: { usage?: { output?: number } } }
-			| undefined;
-		const kind = ame?.type;
-		let changed = false;
-		const out = (ame?.partial ?? ame?.message)?.usage?.output;
-		if (typeof out === "number" && out !== streamTokens) {
-			streamTokens = out;
-			changed = true;
-		}
-		if (kind === "thinking_start") {
-			effortSuffix = effortSuffixFor(ctx.thinkingLevel);
-			beginThinking();
-			changed = true;
-		} else if (kind === "thinking_end") {
-			settleThinking();
-			changed = true;
-		}
-		if (changed && ctx.hasUI) scheduleRepaint(ctx);
-	});
+  // Token + thinking feed for the byline. The streaming AssistantMessage
+  // carries cumulative usage (usage.output) on every event variant; thinking
+  // blocks toggle the byline's thinking segment (verb stays — AUDIT §6 P1).
+  pi.on("message_update", async (event, ctx) => {
+    const ame = event.assistantMessageEvent as
+      | { type?: string; partial?: { usage?: { output?: number } }; message?: { usage?: { output?: number } } }
+      | undefined;
+    const kind = ame?.type;
+    let changed = false;
+    const out = (ame?.partial ?? ame?.message)?.usage?.output;
+    if (typeof out === "number" && out !== streamTokens) {
+      streamTokens = out;
+      changed = true;
+    }
+    if (kind === "thinking_start") {
+      effortSuffix = effortSuffixFor(ctx.thinkingLevel);
+      beginThinking();
+      changed = true;
+    } else if (kind === "thinking_end") {
+      settleThinking();
+      changed = true;
+    }
+    if (changed && ctx.hasUI) scheduleRepaint(ctx);
+  });
 
-	pi.on("message_end", async (event, ctx) => {
-		if (event.message?.role !== "assistant") return;
-		// Fold the finished message's downstream tokens into the settled tally.
-		const out = (event.message as { usage?: { output?: number } }).usage?.output;
-		settledTokens += typeof out === "number" ? out : streamTokens;
-		streamTokens = 0;
-		// Abort path: a dying stream may never emit thinking_end — settle the
-		// open block here (no-op when thinking_end already ran).
-		settleThinking();
-		if (ctx.hasUI) scheduleRepaint(ctx);
-	});
+  pi.on("message_end", async (event, ctx) => {
+    if (event.message?.role !== "assistant") return;
+    // Fold the finished message's downstream tokens into the settled tally.
+    const out = (event.message as { usage?: { output?: number } }).usage?.output;
+    settledTokens += typeof out === "number" ? out : streamTokens;
+    streamTokens = 0;
+    // Abort path: a dying stream may never emit thinking_end — settle the
+    // open block here (no-op when thinking_end already ran).
+    settleThinking();
+    if (ctx.hasUI) scheduleRepaint(ctx);
+  });
 
-	// Reading/Writing label: swap the verb while a mapped tool executes.
-	pi.on("tool_execution_start", async (event, ctx) => {
-		const before = toolPhase(activeTools.values());
-		activeTools.set(event.toolCallId, event.toolName);
-		if (ctx.hasUI && toolPhase(activeTools.values()) !== before) scheduleRepaint(ctx);
-	});
+  // Reading/Writing label: swap the verb while a mapped tool executes.
+  pi.on("tool_execution_start", async (event, ctx) => {
+    const before = toolPhase(activeTools.values());
+    activeTools.set(event.toolCallId, event.toolName);
+    if (ctx.hasUI && toolPhase(activeTools.values()) !== before) scheduleRepaint(ctx);
+  });
 
-	pi.on("tool_execution_end", async (event, ctx) => {
-		const before = toolPhase(activeTools.values());
-		activeTools.delete(event.toolCallId);
-		if (ctx.hasUI && toolPhase(activeTools.values()) !== before) scheduleRepaint(ctx);
-	});
+  pi.on("tool_execution_end", async (event, ctx) => {
+    const before = toolPhase(activeTools.values());
+    activeTools.delete(event.toolCallId);
+    if (ctx.hasUI && toolPhase(activeTools.values()) !== before) scheduleRepaint(ctx);
+  });
 
-	pi.on("agent_settled", async (_event, ctx) => {
-		stopLoop();
-		clearThinkingTimers();
-		if (ctx.hasUI) ctx.ui.setWorkingMessage();
-	});
+  pi.on("agent_settled", async (_event, ctx) => {
+    stopLoop();
+    clearThinkingTimers();
+    if (ctx.hasUI) ctx.ui.setWorkingMessage();
+  });
 }
