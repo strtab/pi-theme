@@ -28,6 +28,20 @@ function spinnerFrames(): string[] {
   return cfg.pingPong === false ? base : [...base, ...[...base].reverse()];
 }
 
+// Provider-reported usage is often absent until the final chunk (e.g. llama-server),
+// so estimate from streamed text and reconcile when real usage arrives.
+const CHARS_PER_TOKEN = 4;
+
+let settledTokens = 0;
+let streamChars = 0;          // chars streamed in the current message
+let streamReportedTokens = 0; // real usage.output, if the provider sends it mid-stream
+
+function currentStreamTokens(): number {
+  return streamReportedTokens > 0
+    ? streamReportedTokens
+    : Math.ceil(streamChars / CHARS_PER_TOKEN);
+}
+
 // CC useAnimationFrame(50): the whole row is repainted at 20fps.
 const TICK_MS = 50;
 // CC SpinnerAnimationRow.tsx:135 — non-requesting glimmer cadence.
@@ -392,7 +406,7 @@ export function registerSpinner(pi: ExtensionAPI): void {
         verb: toolPhase(activeTools.values()) ?? verb,
         timeMs: Date.now() - animStartMs,
         columns: process.stdout.columns ?? 80,
-        tokens: settledTokens + streamTokens,
+        tokens: settledTokens + currentStreamTokens(),
         thinkingStatus,
         effortSuffix,
         thinkingElapsedMs: thinkingStartMs !== null ? Date.now() - thinkingStartMs : 0,
@@ -446,7 +460,8 @@ export function registerSpinner(pi: ExtensionAPI): void {
     verb = sampleVerb();
     animStartMs = Date.now();
     settledTokens = 0;
-    streamTokens = 0;
+    streamChars = 0;
+    streamReportedTokens = 0;
     clearThinkingTimers();
     thinkingStatus = null;
     thinkingStartMs = null;
@@ -460,20 +475,31 @@ export function registerSpinner(pi: ExtensionAPI): void {
     repaint(ctx); // first frame synchronously, no blank tick
   });
 
-  // Token + thinking feed for the byline. The streaming AssistantMessage
-  // carries cumulative usage (usage.output) on every event variant; thinking
-  // blocks toggle the byline's thinking segment (verb stays — AUDIT §6 P1).
   pi.on("message_update", async (event, ctx) => {
     const ame = event.assistantMessageEvent as
-      | { type?: string; partial?: { usage?: { output?: number } }; message?: { usage?: { output?: number } } }
+      | {
+        type?: string;
+        delta?: string;
+        partial?: { usage?: { output?: number } };
+        message?: { usage?: { output?: number } };
+      }
       | undefined;
     const kind = ame?.type;
-    let changed = false;
+
+    // Prefer real usage whenever the provider reports it
     const out = (ame?.partial ?? ame?.message)?.usage?.output;
-    if (typeof out === "number" && out !== streamTokens) {
-      streamTokens = out;
-      changed = true;
+    if (typeof out === "number" && out > 0) streamReportedTokens = out;
+
+    // Otherwise accumulate streamed characters (text, thinking, tool-call args)
+    if (
+      typeof ame?.delta === "string" &&
+      (kind === "text_delta" || kind === "thinking_delta" || kind === "toolcall_delta")
+    ) {
+      streamChars += ame.delta.length;
     }
+
+    // Token changes need no explicit repaint: the 50ms loop picks them up.
+    let changed = false;
     if (kind === "thinking_start") {
       effortSuffix = effortSuffixFor(ctx.thinkingLevel);
       beginThinking();
@@ -487,12 +513,11 @@ export function registerSpinner(pi: ExtensionAPI): void {
 
   pi.on("message_end", async (event, ctx) => {
     if (event.message?.role !== "assistant") return;
-    // Fold the finished message's downstream tokens into the settled tally.
     const out = (event.message as { usage?: { output?: number } }).usage?.output;
-    settledTokens += typeof out === "number" ? out : streamTokens;
-    streamTokens = 0;
-    // Abort path: a dying stream may never emit thinking_end — settle the
-    // open block here (no-op when thinking_end already ran).
+    // Fall back to the estimate when the provider reported nothing
+    settledTokens += typeof out === "number" && out > 0 ? out : Math.ceil(streamChars / CHARS_PER_TOKEN);
+    streamChars = 0;
+    streamReportedTokens = 0;
     settleThinking();
     if (ctx.hasUI) scheduleRepaint(ctx);
   });
