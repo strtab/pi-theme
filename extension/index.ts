@@ -1,5 +1,5 @@
 /**
- * better-claude-code-ui — Claude Code visual identity for pi.
+ * pi-theme — Claude Code visual identity for pi.
  *
  * Layers:
  *   1. themes/            six CC color themes (JSON, loaded by pi)
@@ -11,7 +11,6 @@
  * wraps two prototype methods of PUBLIC pi exports (AssistantMessageComponent,
  * InteractiveMode) as the extension-side landing of the upstream PR draft —
  * see its header for scope and removal criteria.
- * See ALIGNMENT.md for the per-module CC source mapping.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { installHostPatches } from "./host-patches.js";

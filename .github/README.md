@@ -1,17 +1,21 @@
-# better-claude-code-ui
+# pi-theme
 
 Claude Code visual identity for [pi](https://pi.dev): themes, welcome banner, status line, spinner, turn footer, and CC-style tool rendering — faithfully aligned against the Claude Code source, line by line.
 
 ## Install
 
 ```bash
-pi install git:github.com/strtab/pi-claude-code-ui
+git clone https://github.com/strtab/pi-theme.git ~/.pi/agent/pi-theme
+cd ~/.pi/agent/pi-theme && npm install
 ```
 
-Try it without installing:
+Then add to `~/.pi/agent/settings.json`:
 
-```bash
-pi -e git:github.com/strtab/pi-claude-code-ui
+```json
+{
+  "extensions": ["./pi-theme/extension/index.ts"],
+  "themes": ["./pi-theme/theme"]
+}
 ```
 
 ### Recommended setting
@@ -53,7 +57,7 @@ that project use the condensed logo.
 
 ## Requirements
 
-Runs inside pi (`@earendil-works/pi-coding-agent`); pi core packages are peer dependencies provided by the host. Tested against pi 0.84.x.
+Runs inside pi (`@earendil-works/pi-coding-agent`); pi core packages are peer dependencies provided by the host. Tested against pi 0.84.x. Shiki syntax highlighting requires `npm install` in the repo.
 
 ## License
 
