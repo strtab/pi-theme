@@ -46,7 +46,7 @@ that project use the condensed logo.
 - **Spinner** — CC's verb rotation with byline: elapsed time, token count, `esc to interrupt`
 - **Turn footer** — per-request cost/duration summary, matching CC v2.1.234 behavior
 - **Tool rendering** — CC-style tool rows (no background box), grouped consecutive calls with `⎿` continuation lines, CC-faithful diff rendering with syntax highlighting (shiki)
-- **Thinking** — collapsed by default with CC's label treatment; `alt+t` to expand
+- **Thinking** — hidden blocks leave no transcript line (pi's own `ctrl+t` toggles visibility)
 - **Prompt editor** — CC's `❯` prompt pointer
 
 **Commands**:

@@ -20,7 +20,6 @@ test("扩展加载：session_start 后 footer / header / 命令 / markdown trans
 	assert.equal(typeof pi.ui.footerFactory, "function", "setFooter called");
 	assert.equal(typeof pi.ui.headerFactory, "function", "setHeader called");
 	assert.ok(pi.commands.size >= 1, "at least one command");
-	assert.equal(pi.markdownTransformers.length, 1, "thinking transformer");
 });
 
 test("read 工具：renderCall + renderResult 不炸且产出 CC 文案", async () => {
