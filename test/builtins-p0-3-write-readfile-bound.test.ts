@@ -1,13 +1,13 @@
 /**
- * AUDIT §2 P0-3 — builtins.ts:691 无上限 readFileSync + writeOldContent 无界。
+ * AUDIT §2 P0-3 — builtins.ts:691 unbounded readFileSync + unbounded writeOldContent.
  *
- * 修法验证两点：
- *  1. write 一个超过 1MiB 的既有文件时，execute 不把整份文件读进 writeOldContent，
- *     renderResult 退化成 "Wrote N lines to <path>"（不画 diff、不吃内存）。
- *  2. writeOldContent / writeExistedBefore 有上限（MAX_WRITE_SNAPSHOTS=64），
- *     连续 write 很多不同 toolCallId 后，快照 map 不会无界增长。
+ * The fix verifies two things:
+ *  1. when write overwrites an existing file over 1MiB, execute no longer slurps the whole
+ *     file into writeOldContent; renderResult degrades to "Wrote N lines to <path>"
+ *     (no diff drawn, no memory eaten).
+ *  2. writeOldContent / writeExistedBefore are capped (MAX_WRITE_SNAPSHOTS=64);
  *
- * 用真实临时文件驱动 execute（pi 的 write 工具会真的落盘），断言渲染文本 + 内存足迹。
+ * Driven with real temp files (pi's write tool really hits disk), asserting rendered text + memory footprint.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,10 +17,10 @@ import { join } from "node:path";
 import { loadExtension, FakePi, FakeTheme, startSession } from "./harness.js";
 import { plainText } from "./helpers.js";
 
-test("write 覆盖 >1MiB 既有文件：退化成 Wrote N lines，不整份读入", async () => {
+test("write overwriting a >1MiB existing file: degrades to Wrote N lines without slurping the whole file", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "cc-p0-3-"));
 	const target = join(dir, "big.go");
-	// 2 MiB 旧内容，超过 MAX_DIFF_FILE_BYTES=1MiB。
+// 2 MiB of old content, over MAX_DIFF_FILE_BYTES=1MiB.
 	const bigOld = "package main\n" + "x".repeat(2 * 1024 * 1024) + "\n";
 	writeFileSync(target, bigOld, "utf-8");
 
@@ -29,7 +29,7 @@ test("write 覆盖 >1MiB 既有文件：退化成 Wrote N lines，不整份读�
 	await loadExtension(pi);
 	await startSession(pi);
 	const write = pi.tools.get("write");
-	assert.ok(write, "write 工具已注册");
+assert.ok(write, "write tool is registered");
 
 	const newContent = "package main\n\nfunc main() {}\n";
 	const toolCallId = "call-big-1";
@@ -53,14 +53,14 @@ test("write 覆盖 >1MiB 既有文件：退化成 Wrote N lines，不整份读�
 	const comp = write.renderResult({ content: [{ type: "text", text: "" }] }, { expanded: false, isPartial: false }, theme, ctx);
 	const text = plainText(comp, 100);
 
-	// 退化文案：Wrote N lines，且不含 diff 的加/删行号或 ╌ 边框。
-	assert.match(text, /Wrote\s+3\s+lines to/, `预期 "Wrote 3 lines"，实际:\n${text}`);
-	assert.ok(!text.includes("╌"), "超大文件不应画 diff 卡片");
+// Degraded copy: Wrote N lines, with no diff +/- line numbers or ╌ borders.
+assert.match(text, /Wrote\s+3\s+lines to/, `expected "Wrote 3 lines", got:\n${text}`);
+assert.ok(!text.includes("╌"), "a huge file should not draw a diff card");
 
 	rmSync(dir, { recursive: true, force: true });
 });
 
-test("writeOldContent 快照 map 有上限（旧快照被淘汰，不无界增长）", async () => {
+test("writeOldContent snapshot map is capped (old snapshots evicted, no unbounded growth)", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "cc-p0-3b-"));
 	const pi = new FakePi();
 	pi.cwd = dir;
@@ -68,20 +68,20 @@ test("writeOldContent 快照 map 有上限（旧快照被淘汰，不无界增�
 	await startSession(pi);
 	const write = pi.tools.get("write");
 
-	// call-0：覆盖一个「已存在的小文件」，其旧内容快照进 writeExistedBefore=true。
+// call-0: overwrites an "existing small file"; its old-content snapshot sets writeExistedBefore=true.
 	const first = join(dir, "first.txt");
 	writeFileSync(first, "old content here\n", "utf-8");
 	await write.execute("call-0", { path: first, content: "new content\n" }, undefined, undefined, { cwd: dir });
 
-	// 之后做 200 次不同 toolCallId 的 write，把 call-0 挤出上限
-	// （MAX_WRITE_SNAPSHOTS=64，FIFO 淘汰最旧）。
+// Then 200 writes with distinct toolCallIds to push call-0 out of the cap
+// (MAX_WRITE_SNAPSHOTS=64, FIFO evicts the oldest).
 	for (let i = 1; i <= 200; i += 1) {
 		const target = join(dir, `f${i}.txt`);
 		await write.execute(`call-${i}`, { path: target, content: `line ${i}\n` }, undefined, undefined, { cwd: dir });
 	}
 
-	// 渲染 call-0：修复后它的 existedBefore/oldContent 已被淘汰 → 当新文件渲染
-	// （"Wrote N lines to"）。修复前 map 无界，call-0 仍在 → 渲染成 diff（含 ╌）。
+// Render call-0: after the fix its existedBefore/oldContent have been evicted → it renders
+// as a new file ("Wrote N lines to"). Before the fix the map was unbounded, call-0 survived → a diff (with ╌).
 	const theme = new FakeTheme("claude-code-dark");
 	const ctx: any = {
 		state: {}, lastComponent: undefined, invalidate: () => {}, toolCallId: "call-0",
@@ -90,7 +90,7 @@ test("writeOldContent 快照 map 有上限（旧快照被淘汰，不无界增�
 	};
 	const comp = write.renderResult({ content: [{ type: "text", text: "" }] }, { expanded: false, isPartial: false }, theme, ctx);
 	const text = plainText(comp, 100);
-	assert.ok(!text.includes("╌"), `call-0 的快照应已被淘汰、按新文件渲染，而不是 diff 卡片:\n${text}`);
+assert.ok(!text.includes("╌"), `call-0's snapshot should be evicted and rendered as a new file, not a diff card:\n${text}`);
 	assert.match(text, /Wrote\s+1\s+line to/);
 
 	rmSync(dir, { recursive: true, force: true });

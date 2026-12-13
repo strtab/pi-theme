@@ -1,25 +1,25 @@
 /**
- * AUDIT §5 ×2 P1 builtins.ts:241 — `⎿` 结果体的续行缩进。
+ * AUDIT §5 ×2 P1 builtins.ts:241 — continuation indent of the `⎿` result body.
  *
- * 修复前：结果体交给 pi-tui Text(paddingX=0) 渲染，长逻辑行按词换行时续行
- * 掉回第 0 列，破坏 `⎿  ` 5 列悬挂缩进。修复后 CachedTextComponent 自己做
- * 宽度感知换行：固定 5 列 gutter，续行重新缩进到第 5 列。
+ * Before the fix: the result body went through pi-tui Text(paddingX=0), and long
+ * logical lines word-wrapped with continuations falling back to column 0, breaking
+ * the 5-column `⎿  ` hanging indent. Now CachedTextComponent does its own
  *
- * 注：结果体的折行改为对齐 CC（terminal.ts:19-60 wrapText）——按列硬切而非
- * 按词换行，所以一条续行的内容本身可以以空格起头（CC 只 trimEnd）。断言因此
- * 检查「gutter 恰好 5 列」，不再要求第 5 列必须是非空白字符。
+ * Note: result-body wrapping is now aligned with CC (terminal.ts:19-60 wrapText) —
+ * hard column cuts instead of word wraps, so a continuation's content can itself start
+ * with a space (CC only trimEnds). Assertions therefore check "gutter is exactly 5
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakePi, FakeTheme, loadExtension, makeToolCtx } from "./harness.js";
 import { plain, renderLines, width } from "./helpers.js";
 
-test("单行超长结果：续行缩进到第 5 列，不掉回第 0 列", async () => {
+test("single very long result line: continuations indent to column 5, not back to 0", async () => {
 	const pi = await loadExtension();
 	const bash = pi.tools.get("bash")!;
 	const theme = new FakeTheme();
 
-	// 一行超过 40 列的输出，强制在窄终端换行。
+// One line over 40 columns to force wrapping in a narrow terminal.
 	const longLine = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau";
 	const { ctx } = makeToolCtx({ args: { command: "echo x" }, expanded: false });
 	const comp = bash.renderResult(
@@ -29,21 +29,21 @@ test("单行超长结果：续行缩进到第 5 列，不掉回第 0 列", async
 		ctx,
 	);
 	const lines = plain(comp, 40);
-	assert.ok(lines.length >= 2, `应换成多行，实际 ${lines.length} 行:\n${lines.join("\n")}`);
-	// 第 0 行是 `  ⎿  <content>`；后续续行 gutter 恰好 5 列（第 6 列起是内容，
-	// 按列硬切时内容首字符可能是空格，不做非空白断言）。
+assert.ok(lines.length >= 2, `should wrap to multiple lines, got ${lines.length} rows:\n${lines.join("\n")}`);
+// Line 0 is `  ⎿  <content>`; continuation gutters are exactly 5 columns (content
+// starts at column 6; hard column cuts may leave a leading space, so no non-whitespace assertion).
 	assert.match(lines[0]!, /^ {2}⎿ {2}\S/, `首行应带 ⎿ lead:\n${lines[0]}`);
 	for (let i = 1; i < lines.length; i++) {
-		assert.match(lines[i]!, /^ {5}/, `续行 ${i} 应缩进到第 5 列:\n[${lines[i]}]`);
-		assert.doesNotMatch(lines[i]!, /^ {6,}\S*$/, `续行 ${i} 不应整体多缩进:\n[${lines[i]}]`);
-		assert.ok(width(lines[i]!) <= 40, `续行 ${i} 宽 ${width(lines[i]!)} 超过 40:\n[${lines[i]}]`);
+assert.match(lines[i]!, /^ {5}/, `continuation ${i} should indent to column 5:\n[${lines[i]}]`);
+assert.doesNotMatch(lines[i]!, /^ {6,}\S*$/, `continuation ${i} should not be over-indented:\n[${lines[i]}]`);
+assert.ok(width(lines[i]!) <= 40, `continuation ${i} width ${width(lines[i]!)} exceeds 40:\n[${lines[i]}]`);
 	}
-	// 同一份内容不得出现重复行（sliceByColumn 第 3 参是长度而非结束列，
-	// 传错会让每个 chunk 越来越宽并重复尾部）。
-	assert.equal(new Set(lines).size, lines.length, `不应有重复行:\n${lines.join("\n")}`);
+// No duplicate lines for the same content (sliceByColumn's 3rd arg is a length,
+// not an end column; passing it wrong makes each chunk wider and repeats the tail).
+assert.equal(new Set(lines).size, lines.length, `no duplicate lines expected:\n${lines.join("\n")}`);
 });
 
-test("多行结果里的长行：每条逻辑行的续行都缩进到第 5 列", async () => {
+test("long lines inside a multi-line result: every logical line's continuation indents to column 5", async () => {
 	const pi = await loadExtension();
 	const bash = pi.tools.get("bash")!;
 	const theme = new FakeTheme();
@@ -57,23 +57,23 @@ test("多行结果里的长行：每条逻辑行的续行都缩进到第 5 列",
 		ctx,
 	);
 	const lines = plain(comp, 40);
-	// 任何不是首行、且非空的续行都不应从第 0 列的可见字符起头（除非本就是逻辑行首）。
-	// 检查：不存在“可见字符出现在第 0-4 列”的续行（首行除外）。
+// Any non-empty continuation that is not the first line should not start with a
+// visible character in columns 0-4. Check: no continuation has a visible char in columns 0-4 (first line exempt).
 	for (let i = 1; i < lines.length; i++) {
 		const line = lines[i]!;
 		if (line.trim() === "") continue;
-		// 逻辑行首（短行 short line one）也应保持在第 5 列，因为结果体统一缩进。
-		assert.match(line, /^ {5}/, `行 ${i} 应至少缩进 5 列:\n[${line}]`);
+// The logical line start (short line one) should also stay at column 5, since the result body is uniformly indented.
+assert.match(line, /^ {5}/, `line ${i} should indent at least 5 columns:\n[${line}]`);
 	}
 });
 
-test("流式 Bash 状态后的首条输出保留 gutter，Go tab 行不得超宽", async () => {
+test("first output after a streaming Bash status keeps its gutter; the Go tab row must not overflow", async () => {
 	const pi = await loadExtension();
 	const bash = pi.tools.get("bash")!;
 	const theme = new FakeTheme();
 	const terminalWidth = 62;
-	// Go test 的真实输出是 `?   \\t<package>\\t[no test files]`。此前首条
-	// preview 未缩进，包装器把 `?   \\t` 误认成 5 列 gutter，渲染出 64 列。
+// Real Go test output is `?   \\t<package>\\t[no test files]`. Before, the first
+// preview was unindented and the wrapper mistook `?   \\t` for a 5-column gutter, rendering 64 columns.
 	const output = "?   \tcode.byted.org/douyin/discovery_hot_event/application/eventbus\t[no test files]";
 	const { ctx } = makeToolCtx({ args: { command: "go test ./application/eventbus" }, isPartial: true });
 	const comp = bash.renderResult(
@@ -85,8 +85,8 @@ test("流式 Bash 状态后的首条输出保留 gutter，Go tab 行不得超宽
 
 	const rendered = renderLines(comp, terminalWidth);
 	for (const line of rendered) {
-		assert.ok(width(line) <= terminalWidth, `行宽 ${width(line)} 不应超过 ${terminalWidth}: ${JSON.stringify(line)}`);
+assert.ok(width(line) <= terminalWidth, `line width ${width(line)} must not exceed ${terminalWidth}: ${JSON.stringify(line)}`);
 	}
 	const text = plain(comp, terminalWidth);
-	assert.match(text[1]!, /^ {5}\?/, `Running 状态后的输出应从第 5 列开始:\n${text.join("\n")}`);
+assert.match(text[1]!, /^ {5}\?/, `output after the Running status should start at column 5:\n${text.join("\n")}`);
 });

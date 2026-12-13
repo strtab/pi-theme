@@ -1,24 +1,24 @@
 /**
- * AUDIT §2 P0-4 — builtins.ts:750 / :270 cachedText/makeText 类型崩溃。
+ * AUDIT §2 P0-4 — builtins.ts:750 / :270 cachedText/makeText type crash.
  *
- * write 新文件的结果行 Ctrl+O 展开会走 DiffCardComponent 分支（expanded=true），
- * 再收起（expanded=false）时 c.lastComponent 是上一次的 DiffCardComponent，
- * cachedText 无类型校验地 (last as CachedTextComponent).setText(...) → TypeError，
- * 结果行退化成 pi 兜底原文。
+ * Ctrl+O-expanding the write new-file result row goes through the DiffCardComponent branch
+ * (expanded=true); collapsing again (expanded=false) leaves c.lastComponent as the
+ * previous DiffCardComponent, and cachedText does (last as CachedTextComponent).setText(...)
+ * with no type check → TypeError, so the result row degrades to pi's fallback raw text.
  *
- * 修复后：cachedText/makeText 用 instanceof 校验，类型不符就新建组件，不再抛。
+ * After the fix: cachedText/makeText validate with instanceof; on a type mismatch they build a fresh component instead of throwing.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadExtension, FakePi, FakeTheme, startSession } from "./harness.js";
 import { plainText } from "./helpers.js";
 
-test("write 新文件 展开→收起 不抛 TypeError（cachedText 类型校验）", async () => {
+test("write new file: expand -> collapse does not throw TypeError (cachedText type check)", async () => {
 	const pi = new FakePi();
 	await loadExtension(pi);
 	await startSession(pi);
 	const write = pi.tools.get("write");
-	assert.ok(write, "write 工具已注册");
+assert.ok(write, "write tool is registered");
 
 	const theme = new FakeTheme("claude-code-dark");
 	const content = "const a = 1;\nconst b = 2;\nconst c = 3;\n";
@@ -30,17 +30,17 @@ test("write 新文件 展开→收起 不抛 TypeError（cachedText 类型校验
 		expanded, isError: false, args,
 	});
 
-	// 1) 折叠渲染（新文件预览分支，CachedTextComponent）。
+// 1) Collapsed render (new-file preview branch, CachedTextComponent).
 	const collapsed1 = write.renderResult(result, { expanded: false, isPartial: false }, theme, mkCtx(false, undefined));
-	// 2) 展开渲染（DiffCardComponent 分支）。
+// 2) Expanded render (DiffCardComponent branch).
 	const expanded = write.renderResult(result, { expanded: true, isPartial: false }, theme, mkCtx(true, collapsed1));
-	// 3) 再折叠：lastComponent 现在是 DiffCardComponent —— 这一步修复前抛 TypeError。
+// 3) Collapse again: lastComponent is now DiffCardComponent — this threw TypeError before the fix.
 	let collapsed2: unknown;
 	assert.doesNotThrow(() => {
 		collapsed2 = write.renderResult(result, { expanded: false, isPartial: false }, theme, mkCtx(false, expanded));
-	}, "cachedText 收到 DiffCardComponent 作为 last 时不应抛");
+}, "cachedText should not throw when last is a DiffCardComponent");
 
-	// 渲染出来仍是正常的 "Wrote N lines" 结果行，而不是崩坏。
+// The rendered output is still the normal "Wrote N lines" result row, not a crash.
 	const text = plainText(collapsed2, 100);
-	assert.match(text, /Wrote\s+3\s+lines to/, `收起后应正常渲染结果行，实际:\n${text}`);
+assert.match(text, /Wrote\s+3\s+lines to/, `after collapse the result row should render normally, got:\n${text}`);
 });

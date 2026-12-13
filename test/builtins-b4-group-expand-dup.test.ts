@@ -1,10 +1,10 @@
 /**
- * AUDIT §5 ×7 P1 builtins.ts:368 — 展开态分组 leader 的 glance 行不得画两遍。
+ * AUDIT §5 ×7 P1 builtins.ts:368 — the expanded group leader's glance row must not be drawn twice.
  *
- * pi 的 ToolExecutionComponent 会无条件把 renderCall 和 renderResult 的产物
- * 都 addChild 到同一容器（tool-execution.js:228-263）。修复前 renderGroupCall
- * 用空结果回调画一遍 glance 行、renderGroupResult 又带结果画一遍，整组重复。
- * 修复后：renderGroupCall 画全组（含结果预览），renderGroupResult 返回 ""。
+ * pi's ToolExecutionComponent unconditionally addChild()es both the renderCall and
+ * renderResult output into the same container (tool-execution.js:228-263). Before the
+ * fix renderGroupCall drew the glance row with an empty-result callback and
+ * renderGroupResult drew it again with the result, duplicating the whole group.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,14 +27,14 @@ async function buildReadGroup(pi: FakePi): Promise<void> {
 	}
 }
 
-test("展开态分组：leader 的 glance 行只出现一次（renderCall+renderResult 合起来不重复）", async () => {
+test("expanded group: leader's glance row appears exactly once (renderCall+renderResult combined, no duplicates)", async () => {
 	const pi = await loadExtension();
 	await buildReadGroup(pi);
 
 	const read = pi.tools.get("read")!;
 	const theme = new FakeTheme();
 
-	// leader = r1。expanded=true 走 preview 分支。
+// leader = r1. expanded=true takes the preview branch.
 	const callCtx = makeToolCtx({ args: { path: "r1.txt" }, toolCallId: "r1", expanded: true });
 	const resCtx = makeToolCtx({ args: { path: "r1.txt" }, toolCallId: "r1", expanded: true });
 
@@ -48,13 +48,13 @@ test("展开态分组：leader 的 glance 行只出现一次（renderCall+render
 		),
 	);
 
-	// pi 把两者拼在一起显示。
+// pi displays the two concatenated.
 	const combined = `${callText}\n${resultText}`;
-	// 每个成员的路径在合并输出里只应出现一次。
+// Each member's path should appear exactly once in the combined output.
 	for (const p of ["r1.txt", "r2.txt", "r3.txt"]) {
 		const count = combined.split(p).length - 1;
-		assert.equal(count, 1, `${p} 应只出现一次，实际 ${count} 次\n---\n${combined}`);
+assert.equal(count, 1, `${p} should appear exactly once, got ${count} times\n---\n${combined}`);
 	}
-	// renderResult 在 preview 阶段必须是空（否则会重复画整组）。
-	assert.equal(resultText.trim(), "", `renderResult preview 阶段应为空，实际:\n${resultText}`);
+// renderResult must be empty during the preview phase (else the whole group is drawn twice).
+assert.equal(resultText.trim(), "", `renderResult should be empty in the preview phase, got:\n${resultText}`);
 });

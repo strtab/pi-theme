@@ -1,30 +1,31 @@
 /**
- * 渲染断言辅助：pi-tui 组件都有 render(width): string[]（pi-tui tui.d.ts:11），
- * 渲染行带 ANSI；plain* 系列用 pi-tui 的 stripTerminalSequences 剥成纯文本。
+ * Render assertion helpers: pi-tui components all have render(width): string[]
+ * (pi-tui tui.d.ts:11); rendered lines carry ANSI, and the plain* family uses
+ * pi-tui's stripTerminalSequences to reduce them to plain text.
  */
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 
-/** 组件渲染成 ANSI 行数组。 */
+/** Render a component to an array of ANSI lines. */
 export function renderLines(component: any, width = 80): string[] {
 	return component.render(width);
 }
 
-/** 组件渲染成纯文本行数组（剥 ANSI）。 */
+/** Render a component to an array of plain-text lines (ANSI stripped). */
 export function plain(component: any, width = 80): string[] {
 	return renderLines(component, width).map((l) => stripTerminalSequences(l));
 }
 
-/** 组件渲染成纯文本（行用 \n 连接）。 */
+/** Render a component to plain text (lines joined with \n). */
 export function plainText(component: any, width = 80): string {
 	return plain(component, width).join("\n");
 }
 
-/** 纯文本可见宽度（CJK 友好，代理对安全）。 */
+/** Visible width of plain text (CJK-friendly, surrogate-pair safe). */
 export function width(text: string): number {
 	return visibleWidth(text);
 }
 
-/** 把多行文本按可见宽度折行（pi-tui wrapTextWithAnsi 的纯文本包装）。 */
+/** Wrap multi-line text by visible width (plain-text wrapper around pi-tui wrapTextWithAnsi). */
 export function wrapPlain(text: string, width: number): string[] {
 	const out: string[] = [];
 	for (const line of text.split("\n")) {
@@ -50,12 +51,12 @@ export function wrapPlain(text: string, width: number): string[] {
 	return out;
 }
 
-/** 等一个微任务周期（让 .then(invalidate) 类回调跑完）。 */
+/** Wait one microtask cycle (let .then(invalidate)-style callbacks finish). */
 export async function tick(): Promise<void> {
 	await new Promise((r) => setImmediate(r));
 }
 
-/** 带超时地等一个条件成立，默认 2s。不成立就抛。 */
+/** Wait for a condition with a timeout (2s by default). Throws if never met. */
 export async function waitFor(cond: () => boolean, timeoutMs = 2000, label = "condition"): Promise<void> {
 	const start = Date.now();
 	while (!cond()) {

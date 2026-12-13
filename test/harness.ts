@@ -1,13 +1,16 @@
 /**
- * 测试基座：在 Node 里伪造 pi 的 ExtensionAPI / ExtensionUIContext /
- * ToolRenderContext，让扩展不经真实 TUI 就能加载、触发事件、断言渲染结果。
+ * Test harness: fakes pi's ExtensionAPI / ExtensionUIContext /
+ * ToolRenderContext in Node so the extension can be loaded, fed events, and
+ * have its render output asserted without a real TUI.
  *
- * 依据：pi-coding-agent/dist/core/extensions/types.d.ts
- * （ExtensionAPI:867、ExtensionUIContext:68、ToolRenderContext:315、
- *   事件结构 AgentStartEvent:537 / TurnStartEvent:550 / ToolExecutionStartEvent:579 等）
+ * Based on: pi-coding-agent/dist/core/extensions/types.d.ts
+ * (ExtensionAPI:867, ExtensionUIContext:68, ToolRenderContext:315,
+ *   event shapes AgentStartEvent:537 / TurnStartEvent:550 / ToolExecutionStartEvent:579, etc.)
  *
- * 设计原则：fake 只实现扩展实际用到的成员（grep `pi\.` / `ctx\.ui\.` 统计过），
- * 其余一律不给——扩展若用了新成员，测试会显式炸出来，而不是静默拿到 undefined。
+ * Design principle: the fake implements only the members the extension actually
+ * uses (tallied via grep `pi\.` / `ctx\.ui\.`); everything else is deliberately
+ * omitted, so if the extension starts using a new member, tests fail loudly
+ * instead of silently getting undefined.
  */
 import { EventEmitter } from "node:events";
 
@@ -15,10 +18,10 @@ import { EventEmitter } from "node:events";
 // Theme
 // ---------------------------------------------------------------------------
 
-/** pi-tui Theme 的测试替身：fg(token, text) / bold(text) 是扩展唯一用到的成员。 */
+/** Test double for a pi-tui Theme: fg(token, text) / bold(text) are the only members the extension uses. */
 export class FakeTheme {
 	name = "fake";
-	/** 记录每次 fg 调用的 token，方便断言“用了哪个 theme token”。 */
+	/** Records the token of every fg call so assertions can check "which theme token was used". */
 	fgCalls: Array<{ token: string; text: string }> = [];
 	constructor(name = "fake") {
 		this.name = name;
@@ -39,7 +42,7 @@ export class FakeTheme {
 // UI context
 // ---------------------------------------------------------------------------
 
-/** ExtensionUIContext 的测试替身（types.d.ts:68）。所有 set* 只记录不渲染。 */
+/** Test double for ExtensionUIContext (types.d.ts:68). All set* calls only record, no rendering. */
 export class FakeUI {
 	theme: FakeTheme;
 	workingMessage: string | undefined;
@@ -54,7 +57,7 @@ export class FakeUI {
 	notifications: Array<{ message: string; type?: string }> = [];
 	toolsExpanded = false;
 	editorText = "";
-	/** setFooter 工厂收到的 footerData 替身（status-line 用 onBranchChange）。 */
+	/** footerData double passed to the setFooter factory (status-line uses onBranchChange). */
 	footerData = makeFakeFooterData();
 
 	constructor(theme?: FakeTheme) {
@@ -171,7 +174,7 @@ export interface FakeToolCtxOverrides {
 	isError?: boolean;
 }
 
-/** ToolRenderContext 的测试替身（types.d.ts:315）。invalidate 默认是 spy。 */
+/** Test double for ToolRenderContext (types.d.ts:315). invalidate defaults to a spy. */
 export function makeToolCtx(overrides: FakeToolCtxOverrides = {}): {
 	ctx: any;
 	invalidateCalls: { count: number };
@@ -203,10 +206,10 @@ export function makeToolCtx(overrides: FakeToolCtxOverrides = {}): {
 
 type Handler = (event: any, ctx: any) => unknown | Promise<unknown>;
 
-/** ExtensionAPI 的测试替身（types.d.ts:867）。 */
+/** Test double for ExtensionAPI (types.d.ts:867). */
 export class FakePi {
 	private handlers = new Map<string, Set<Handler>>();
-	/** registerTool 捕获：name -> ToolDefinition */
+	/** Captured registerTool calls: name -> ToolDefinition */
 	tools = new Map<string, any>();
 	commands = new Map<string, any>();
 	shortcuts = new Map<string, any>();
@@ -219,7 +222,7 @@ export class FakePi {
 	sessionName: string | undefined;
 	labels = new Map<string, string | undefined>();
 	activeTools: string[] = [];
-	/** getAllTools() 的返回 */
+	/** Return value of getAllTools() */
 	allToolsList: any[] = [];
 	commandsList: any[] = [];
 	thinkingLevel: string = "medium";
@@ -230,7 +233,7 @@ export class FakePi {
 	cwd = process.cwd();
 	mode: "tui" | "rpc" | "json" | "print" = "tui";
 	hasUI = true;
-	/** ctx.sessionManager 替身（扩展读历史消息时用） */
+	/** sessionManager double for ctx (used when the extension reads history messages) */
 	sessionManager = makeFakeSessionManager();
 	modelRegistry = {};
 	scopedModels: any[] = [];
@@ -240,7 +243,7 @@ export class FakePi {
 		this.handlers.get(event)!.add(handler);
 	}
 
-	/** 触发一个事件，await 所有 handler。返回各 handler 的结果数组。 */
+	/** Emit an event, awaiting all handlers. Returns the array of handler results. */
 	async emit(event: string, payload: Record<string, unknown> = {}): Promise<any[]> {
 		const ev = { type: event, ...payload };
 		const ctx = this.ctx();
@@ -251,7 +254,7 @@ export class FakePi {
 		return results;
 	}
 
-	/** 扩展事件 handler 收到的 ExtensionContext（types.d.ts:209）。 */
+	/** ExtensionContext handed to extension event handlers (types.d.ts:209). */
 	ctx(): any {
 		return {
 			ui: this.ui,
@@ -360,15 +363,16 @@ export function makeFakeSessionManager() {
 }
 
 // ---------------------------------------------------------------------------
-// 加载扩展
+// Loading the extension
 // ---------------------------------------------------------------------------
 
 /**
- * 加载 extension/index.ts 并注册到一个 FakePi 上。
+ * Loads extension/index.ts and registers it on a FakePi.
  *
- * 注意：ESM 模块图有缓存，同一进程里多次 loadExtension 共享扩展模块的
- * 模块级状态（spinner/grouping 等的私有状态会残留）。需要干净状态的测试
- * 请放在独立的测试文件里（node:test 每个文件一个进程）。
+ * Note: the ESM module graph is cached, so repeated loadExtension calls in the
+ * same process share the extension modules' module-level state (private state
+ * of spinner/grouping etc. persists). Tests needing clean state should live in
+ * their own test file (node:test runs one process per file).
  */
 export async function loadExtension(pi?: FakePi): Promise<FakePi> {
 	const fake = pi ?? new FakePi();
@@ -377,7 +381,7 @@ export async function loadExtension(pi?: FakePi): Promise<FakePi> {
 	return fake;
 }
 
-/** 触发 session_start（footer/header/分组器等都挂在这个事件上初始化）。 */
+/** Emit session_start (footer/header/grouping etc. all initialize on this event). */
 export async function startSession(pi: FakePi, reason: "startup" | "reload" | "new" | "resume" | "fork" = "startup"): Promise<void> {
 	await pi.emit("session_start", { reason });
 }

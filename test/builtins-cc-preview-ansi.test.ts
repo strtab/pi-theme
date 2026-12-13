@@ -1,6 +1,6 @@
 /**
- * CC 视觉行预算在带 ANSI 的真实主题下的契约（harness 的 FakeTheme 不输出转义，
- * 覆盖不到 sliceByColumn 的 SGR 重开逻辑）。
+ * Contract of the CC visual row budget under a real theme with ANSI (the harness
+ * FakeTheme emits no escapes, so it never covers sliceByColumn's SGR-reopen logic).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ class AnsiTheme {
 	getColorMode() { return "dark" as const; }
 }
 
-test("ANSI 主题下：宽度契约、无裸转义泄漏、内容不丢", async () => {
+test("with an ANSI theme: width contract, no bare escape leaks, no content lost", async () => {
 	const pi = await loadExtension();
 	const bash = pi.tools.get("bash")!;
 	const theme = new AnsiTheme() as any;
@@ -25,15 +25,15 @@ test("ANSI 主题下：宽度契约、无裸转义泄漏、内容不丢", async 
 	const raw = renderLines(comp, 60);
 	for (const [i, l] of raw.entries()) {
 		const vis = width(stripTerminalSequences(l));
-		assert.ok(vis <= 60, `行 ${i} 可见宽 ${vis} 超 60`);
+assert.ok(vis <= 60, `line ${i} visible width ${vis} exceeds 60`);
 	}
 	const text = plain(comp, 60).join("");
-	assert.ok(text.includes("AAAA"), "内容应保留");
-	assert.match(plain(comp, 60).join("\n"), /\u2026 \+\d+ lines/, "应有 CC 提示");
-	// 每行 SGR 开闭应配平（sliceByColumn 会重开状态）
+assert.ok(text.includes("AAAA"), "content should be preserved");
+assert.match(plain(comp, 60).join("\n"), /\u2026 \+\d+ lines/, "should have the CC hint");
+// Each line's SGR open/close should balance (sliceByColumn reopens state)
 	for (const [i, l] of raw.entries()) {
 		const opens = (l.match(/\u001b\[2m/g) ?? []).length;
-		assert.ok(opens >= 1 || l.trim() === "", `行 ${i} 应保留 dim 样式: ${JSON.stringify(l)}`);
+assert.ok(opens >= 1 || l.trim() === "", `line ${i} should keep its dim style: ${JSON.stringify(l)}`);
 	}
 	console.log("sample:", JSON.stringify(raw[1]?.slice(0, 70)));
 });

@@ -1,34 +1,34 @@
 /**
- * AUDIT §5 ×1 P1 builtins.ts:403 — 覆盖内置工具时透传 promptSnippet/promptGuidelines。
+ * AUDIT §5 ×1 P1 builtins.ts:403 — forward promptSnippet/promptGuidelines when overriding built-in tools.
  *
- * 修复前扩展只转发 description/parameters，system prompt 里 read/bash/edit/write/
- * grep/find/ls 的 Available-tools 片段和 Guidelines 全部消失。修复后每个工具都
- * 从 pi 的 create*ToolDefinition 结果透传这两个字段。
+ * Before the fix the extension only forwarded description/parameters, so the
+ * Available-tools snippets and Guidelines for read/bash/edit/write/grep/find/ls
+ * all vanished from the system prompt. Now every tool forwards both fields from pi's create*ToolDefinition result.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadExtension } from "./harness.js";
 
-test("7 个内置工具全部透传 promptSnippet（与 pi builtin 一致）", async () => {
+test("all 7 built-in tools forward promptSnippet (matching the pi builtin)", async () => {
 	const pi = await loadExtension();
 	for (const name of ["read", "bash", "edit", "write", "grep", "find", "ls"]) {
 		const tool = pi.tools.get(name)!;
-		assert.equal(typeof tool.promptSnippet, "string", `${name} 应有 promptSnippet`);
-		assert.ok(tool.promptSnippet.length > 0, `${name} promptSnippet 非空`);
+assert.equal(typeof tool.promptSnippet, "string", `${name} should have promptSnippet`);
+assert.ok(tool.promptSnippet.length > 0, `${name} promptSnippet is non-empty`);
 	}
 });
 
-test("read/edit/write/bash 透传 promptGuidelines 数组（grep/find/ls 在 pi 里本就没有）", async () => {
+test("read/edit/write/bash forward promptGuidelines arrays (grep/find/ls have none in pi)", async () => {
 	const pi = await loadExtension();
-	// pi 只有 read/edit/write/bash 定义了 promptGuidelines（grep/find/ls 无）。
+// Only read/edit/write/bash define promptGuidelines in pi (grep/find/ls do not).
 	for (const name of ["read", "edit", "write", "bash"]) {
 		const tool = pi.tools.get(name)!;
-		assert.ok(Array.isArray(tool.promptGuidelines), `${name} promptGuidelines 应是数组，实际 ${typeof tool.promptGuidelines}`);
-		assert.ok(tool.promptGuidelines.length > 0, `${name} promptGuidelines 非空`);
+assert.ok(Array.isArray(tool.promptGuidelines), `${name} promptGuidelines should be an array, got ${typeof tool.promptGuidelines}`);
+assert.ok(tool.promptGuidelines.length > 0, `${name} promptGuidelines is non-empty`);
 	}
-	// grep/find/ls 应原样透传 undefined（pi 本就未定义）。
+// grep/find/ls should forward undefined as-is (pi never defines it).
 	for (const name of ["grep", "find", "ls"]) {
 		const tool = pi.tools.get(name)!;
-		assert.equal(tool.promptGuidelines, undefined, `${name} promptGuidelines 应为 undefined`);
+assert.equal(tool.promptGuidelines, undefined, `${name} promptGuidelines should be undefined`);
 	}
 });
