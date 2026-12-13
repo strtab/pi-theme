@@ -26,13 +26,9 @@ function glyphBottom(): string {
 
 /** Cheat-sheet rows; the first one sits on the glyph's second row. */
 const HINTS: readonly string[] = [
-	"escape to interrupt",
-	"ctrl+c to clear",
-	"ctrl+c twice to exit",
-	"ctrl+d to exit (empty)",
-	"ctrl+z to suspend",
+	"Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.",
 	"ctrl+k to delete to end",
-	"shift+tab to cycle thinking level",
+	"shift+tab to cycle guard",
 	"ctrl+p/shift+ctrl+p to cycle models",
 	"alt+p to select model",
 	"ctrl+o to expand tools",
