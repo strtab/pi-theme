@@ -1,12 +1,14 @@
 /**
  * Welcome banner — a two-row pi glyph carrying the version, followed by the
- * keybinding cheat-sheet (escape/ctrl+c/ctrl+p/...). Static text: the only
- * dynamic input is VERSION at startup.
+ * realpath of the current directory. Static text: the only dynamic inputs are
+ * VERSION and the cwd at startup.
  */
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { VERSION } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { BG_DEFAULT, bgAnsi, fgAnsi, fg as paletteFg, resolvePalette } from "./palette.js";
+import * as nodeFs from "node:fs";
+import * as nodePath from "node:path";
 
 /** Brand colors, fixed across themes (pi-logo.ts CORAL/BLUE/YELLOW). */
 const CORAL = "#e48a7a";
@@ -17,29 +19,12 @@ const YELLOW = "#eab65d";
  *  pi-logo.ts: the top line's first cell is a coral half-block over a blue
  *  background — the blue lower half visually joins it to the `█▀` below). */
 function glyphTop(): string {
-	return `${fgAnsi(CORAL)}${bgAnsi(BLUE)}▀${BG_DEFAULT}${paletteFg(CORAL, "▀█")} `;
+	return ` ${fgAnsi(CORAL)}${bgAnsi(BLUE)}▀${BG_DEFAULT}${paletteFg(CORAL, "▀█")} `;
 }
 
 function glyphBottom(): string {
-	return `${paletteFg(BLUE, "█▀")} ${paletteFg(YELLOW, "█")}`;
+	return ` ${paletteFg(BLUE, "█▀")} ${paletteFg(YELLOW, "█")}`;
 }
-
-/** Cheat-sheet rows; the first one sits on the glyph's second row. */
-const HINTS: readonly string[] = [
-	"Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.",
-	"ctrl+k to delete to end",
-	"shift+tab to cycle guard",
-	"ctrl+p/shift+ctrl+p to cycle models",
-	"alt+p to select model",
-	"ctrl+o to expand tools",
-	"ctrl+t to expand thinking",
-	"ctrl+g for external editor",
-	"/ for commands",
-	"! to run bash",
-	"!! to run bash (no context)",
-	"alt+enter to queue follow-up",
-	"alt+up to edit all queued messages",
-];
 
 export class BannerComponent {
 	render(width: number, theme: Theme): string[] {
@@ -47,13 +32,9 @@ export class BannerComponent {
 		const dim = (s: string): string => theme.fg("dim", s);
 		// Set the active color mode (truecolor vs 256color) before the fg/bg helpers.
 		resolvePalette(theme.name, () => undefined);
-		// The glyph's 4th top cell is empty (its trailing space), then the version.
-		const rows: string[] = [`${glyphTop()} ${bold(`v${VERSION}`)}`];
-		for (let i = 0; i < HINTS.length; i++) {
-			// The glyph's second row leads the first hint; the rest stand alone.
-			const lead = i === 0 ? `${glyphBottom()} ` : "";
-			rows.push(`${lead}${dim(HINTS[i]!)}`);
-		}
+		// A space flanks the glyph; then bold "Pi" followed by the plain version.
+		const cwd = nodeFs.realpathSync(nodePath.resolve(process.cwd()));
+		const rows: string[] = ["", `${glyphTop()} ${bold("Pi")} ${dim(`v${VERSION}`)}`, `${glyphBottom()} ${dim(cwd)}`, ""];
 		return rows.map((row) => truncateToWidth(row, Math.max(1, width), ""));
 	}
 
