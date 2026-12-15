@@ -13,6 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakePi, FakeTheme } from "./harness.js";
 import { registerStatusLine } from "../extension/status-line.js";
+import { registerSpinner } from "../extension/spinner.js";
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 
 function makeFooter(pi: FakePi, width = 200, theme = new FakeTheme("claude-code-dark")): string {
@@ -101,4 +102,24 @@ test("multiple providers add a (provider) prefix on the right, narrow width fall
 	// Very narrow width: statsLeft already exceeds it, the right side is cut off, but no crash.
 	const narrow = stripTerminalSequences((footer.render(10) as string[])[0]!);
 	assert.ok(narrow.length <= 10, `narrow width should truncate, got: ${narrow}`);
+});
+
+test("context percent ticks up during streaming with the live token estimate", async () => {
+	const pi = new FakePi();
+	pi.model = { id: "fake-model", name: "Fake Model", reasoning: false, contextWindow: 200000 };
+	registerStatusLine(pi);
+	registerSpinner(pi);
+	const origCtx = pi.ctx.bind(pi);
+	(pi as any).ctx = () => ({ ...origCtx(), getContextUsage: () => ({ tokens: 100000, contextWindow: 200000, percent: 50 }) });
+	await pi.emit("session_start", { reason: "startup" });
+	assert.match(makeFooter(pi), /50\.0%\/200k/, `idle footer shows settled percent`);
+
+	// 4000 streamed chars ~ 1000 tokens -> 101k/200k = 50.5%.
+	await pi.emit("agent_start");
+	await pi.emit("message_update", { assistantMessageEvent: { type: "text_delta", delta: "x".repeat(4000) } });
+	assert.match(makeFooter(pi), /50\.5%\/200k/, `streaming footer should include the live estimate`);
+
+	await pi.emit("message_end", { message: { role: "assistant", content: [] } });
+	await pi.emit("agent_settled");
+	assert.match(makeFooter(pi), /50\.0%\/200k/, `settled footer drops the stream estimate`);
 });

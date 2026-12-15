@@ -36,7 +36,9 @@ let settledTokens = 0;
 let streamChars = 0;          // chars streamed in the current message
 let streamReportedTokens = 0; // real usage.output, if the provider sends it mid-stream
 
-function currentStreamTokens(): number {
+/** Live estimate of the in-flight response's tokens (0 when idle). Shared
+ *  with status-line.ts so the footer context % ticks up during streaming. */
+export function currentStreamTokens(): number {
   return streamReportedTokens > 0
     ? streamReportedTokens
     : Math.ceil(streamChars / CHARS_PER_TOKEN);

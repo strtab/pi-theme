@@ -15,6 +15,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { isExtraDetail } from "./commands.js";
+import { currentStreamTokens } from "./spinner.js";
 
 /** Minimal usage shape shared by assistant/toolResult/compaction entries. */
 interface Usage {
@@ -85,10 +86,18 @@ export function registerStatusLine(pi: ExtensionAPI): void {
 
         // Context segment. ctx.getContextUsage() handles compaction
         // correctly (percent null when unknown until the next response).
+        // Like the spinner byline, add the live estimate of the in-flight
+        // response (0 when idle) so the percent ticks up during streaming.
         const contextUsage = ctx.getContextUsage();
         const contextWindow = contextUsage?.contextWindow ?? ctx.model?.contextWindow ?? 0;
         const percent = contextUsage?.percent;
-        const contextDisplay = percent == null ? `?/${formatTokens(contextWindow)}` : `${percent.toFixed(1)}%/${formatTokens(contextWindow)}`;
+        let contextDisplay: string;
+        if (percent == null) {
+          contextDisplay = `?/${formatTokens(contextWindow)}`;
+        } else {
+          const liveTokens = (contextUsage?.tokens ?? 0) + currentStreamTokens();
+          contextDisplay = `${((liveTokens / contextWindow) * 100).toFixed(1)}%/${formatTokens(contextWindow)}`;
+        }
         statsParts.push(contextDisplay);
 
         // extra detail (≈CC verbose) is a persistent toggle; when triggered accidentally
