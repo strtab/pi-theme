@@ -110,8 +110,6 @@ export function registerStatusLine(pi: ExtensionAPI): void {
         const statsParts: string[] = [];
         if (totals.input) statsParts.push(`↑${formatTokens(totals.input)}`);
         if (totals.output) statsParts.push(`↓${formatTokens(totals.output)}`);
-        const tps = currentStreamTps();
-        if (tps > 0) statsParts.push(`${tps.toFixed(1)}t/s`);
         if (totals.cacheRead)
           statsParts.push(`R${formatTokens(totals.cacheRead)}`);
         if (totals.cacheWrite)
@@ -153,6 +151,12 @@ export function registerStatusLine(pi: ExtensionAPI): void {
         let statsLeft = statsParts.join(" ");
         if (detailPart)
           statsLeft = statsLeft ? `${statsLeft} ${detailPart}` : detailPart;
+        // Live generation speed is the last metric on the line.
+        const tps = currentStreamTps();
+        if (tps > 0)
+          statsLeft = statsLeft
+            ? `${statsLeft} ${tps.toFixed(1)}t/s`
+            : `${tps.toFixed(1)}t/s`;
         let statsLeftWidth = visibleWidth(statsLeft);
         if (statsLeftWidth > width) {
           statsLeft = truncateToWidth(statsLeft, width, "...");
