@@ -274,8 +274,8 @@ export function currentWorkingVerb(): string {
 // verb is replaced by the phase label. Writing wins over Reading so a parallel
 // read+edit batch reads as "Writing"; unmapped tools (bash, tasks, ...) keep
 // the random verb.
-const READ_TOOLS = new Set(["read", "grep", "find", "ls"]);
-const WRITE_TOOLS = new Set(["write", "edit"]);
+const READ_TOOLS = new Set(["read", "grep", "find", "ls", "web_fetch"]);
+const WRITE_TOOLS = new Set(["write", "edit", "write_memory"]);
 
 /** Phase label for the set of currently-running tool names, or null. */
 export function toolPhase(
@@ -323,6 +323,8 @@ export interface SpinnerFrameState {
   /** How long the current thinking block has been open — drives the
    *  "almost done thinking" wording on long thinks. */
   thinkingElapsedMs?: number;
+  /** llama-server prompt_progress; set only while the prompt is being processed. */
+  progress?: PromptProgress | null;
 }
 
 /** CC-style compact token count: 847 → "847", 1234 → "1.2k", 25600 → "26k". */
@@ -346,6 +348,29 @@ export function formatElapsed(ms: number): string {
 /** Visible width of a plain (ANSI-free) verb/label — spinner text is width-1 per code point. */
 function plainWidth(s: string): number {
   return [...s].length;
+}
+
+export interface PromptProgress {
+  total: number;
+  cache: number;
+  processed: number;
+  time_ms: number;
+}
+
+/** Prefill status variants, widest first. Cached tokens are not counted as progress. */
+export function prefillVariants(p: PromptProgress): string[] {
+  const done = p.processed - p.cache;
+  const todo = p.total - p.cache;
+  const pct = `${todo > 0 ? Math.floor((done / todo) * 100) : 100}%`;
+  const counts = `${formatTokenCount(p.processed)}/${formatTokenCount(p.total)}`;
+  const speed = done > 0 && p.time_ms > 0 ? done / (p.time_ms / 1000) : 0;
+  if (speed === 0) return [`↑ ${pct} · ${counts}`, `↑ ${pct}`];
+  const eta = formatElapsed(((p.total - p.processed) / speed) * 1000);
+  return [
+    `↑ ${pct} · ${counts} · ${Math.round(speed)} t/s · ~${eta}`,
+    `↑ ${pct} · ~${eta}`,
+    `↑ ${pct}`,
+  ];
 }
 
 /**
@@ -397,14 +422,14 @@ function thinkingGlowPaint(timeMs: number): (s: string) => string {
     timeMs < THINKING_DELAY_MS
       ? 0
       : (Math.sin(
-          (((timeMs - THINKING_DELAY_MS) / 1000) * (Math.PI * 2)) /
-            THINKING_GLOW_PERIOD_S,
-        ) +
-          1) /
-        2;
+        (((timeMs - THINKING_DELAY_MS) / 1000) * (Math.PI * 2)) /
+        THINKING_GLOW_PERIOD_S,
+      ) +
+        1) /
+      2;
   const v = Math.round(
     THINKING_INACTIVE_GRAY +
-      (THINKING_SHIMMER_GRAY - THINKING_INACTIVE_GRAY) * opacity,
+    (THINKING_SHIMMER_GRAY - THINKING_INACTIVE_GRAY) * opacity,
   );
   return (s) => `\x1b[38;2;${v};${v};${v}m${s}\x1b[39m`;
 }
@@ -461,6 +486,13 @@ export function buildSpinnerLine(
     cfg.glimmer === false
       ? paint.accent(message)
       : glimmerMessage(message, glimmerIndex, paint);
+  if (state.progress) {
+    const room = state.columns - (2 + messageWidth) - 5;
+    const text = prefillVariants(state.progress).find(
+      (v) => plainWidth(v) < room,
+    );
+    return `${glyph} ${verbSpan}${text ? ` ${paint.dim(`(${text})`)}` : ""}`;
+  }
 
   // --- Byline (CC SpinnerAnimationRow.tsx:163-215) -----------------------
   const status = state.thinkingStatus ?? null;
@@ -550,6 +582,7 @@ export function registerSpinner(pi: ExtensionAPI): void {
   let repaintScheduled = false;
   // Active tool executions (toolCallId → tool name) drive the Reading/Writing label.
   const activeTools = new Map<string, string>();
+  let progress: PromptProgress | null = null;
 
   function clearThinkingTimers(): void {
     if (thinkingShowTimer) {
@@ -620,7 +653,8 @@ export function registerSpinner(pi: ExtensionAPI): void {
     if (!ctx.hasUI || !timer) return;
     const line = buildSpinnerLine(
       {
-        verb: toolPhase(activeTools.values()) ?? verb,
+        verb: progress ? "Processing" : (toolPhase(activeTools.values()) ?? verb),
+        progress,
         timeMs: Date.now() - animStartMs,
         columns: process.stdout.columns ?? 80,
         tokens: settledTokens + currentStreamTokens(),
@@ -656,6 +690,23 @@ export function registerSpinner(pi: ExtensionAPI): void {
     }
   }
 
+
+  // Ask a local llama-server to stream prefill progress
+  pi.on("before_provider_request", (event, ctx) => {
+    progress = null;
+    const model = ctx.model;
+    if (model?.api !== "openai-completions") return;
+    if (!/\/\/(localhost|127\.0\.0\.1)[:/]/.test(model.baseUrl)) return;
+    return { ...(event.payload as object), return_progress: true };
+  });
+
+  pi.on("provider_stream_event", (event) => {
+    const p = (event.data as { prompt_progress?: PromptProgress } | undefined)
+      ?.prompt_progress;
+    // The 50ms loop picks it up, no explicit repaint needed
+    if (p) progress = p;
+  });
+
   pi.on("session_start", async (_event, ctx) => {
     if (!ctx.hasUI) return;
     // Hide pi's built-in glyph and its internal timer (loader.js:44,51). We
@@ -681,6 +732,7 @@ export function registerSpinner(pi: ExtensionAPI): void {
     streamChars = 0;
     streamReportedTokens = 0;
     streamFirstTokenMs = null;
+    progress = null;
     clearThinkingTimers();
     thinkingStatus = null;
     thinkingStartMs = null;
@@ -697,17 +749,18 @@ export function registerSpinner(pi: ExtensionAPI): void {
   pi.on("message_update", async (event, ctx) => {
     const ame = event.assistantMessageEvent as
       | {
-          type?: string;
-          delta?: string;
-          partial?: { usage?: { output?: number } };
-          message?: { usage?: { output?: number } };
-        }
+        type?: string;
+        delta?: string;
+        partial?: { usage?: { output?: number } };
+        message?: { usage?: { output?: number } };
+      }
       | undefined;
     const kind = ame?.type;
 
     // Prefer real usage whenever the provider reports it
     const out = (ame?.partial ?? ame?.message)?.usage?.output;
     if (typeof out === "number" && out > 0) {
+      progress = null;
       streamReportedTokens = out;
       streamFirstTokenMs ??= Date.now();
     }
@@ -748,6 +801,7 @@ export function registerSpinner(pi: ExtensionAPI): void {
     streamChars = 0;
     streamReportedTokens = 0;
     streamFirstTokenMs = null;
+    progress = null;
     settleThinking();
     if (ctx.hasUI) scheduleRepaint(ctx);
   });
@@ -770,6 +824,7 @@ export function registerSpinner(pi: ExtensionAPI): void {
   pi.on("agent_settled", async (_event, ctx) => {
     stopLoop();
     clearThinkingTimers();
+    progress = null;
     if (ctx.hasUI) ctx.ui.setWorkingMessage();
   });
 }
