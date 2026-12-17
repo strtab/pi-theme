@@ -15,7 +15,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { isExtraDetail } from "./commands.js";
-import { currentStreamTokens } from "./spinner.js";
+import { currentStreamTokens, currentStreamTps } from "./spinner.js";
 
 /** Minimal usage shape shared by assistant/toolResult/compaction entries. */
 interface Usage {
@@ -56,30 +56,70 @@ export function registerStatusLine(pi: ExtensionAPI): void {
     if (ctx.mode !== "tui") return;
 
     ctx.ui.setFooter((_tui, theme, footerData) => ({
-      dispose() { },
-      invalidate() { },
+      dispose() {},
+      invalidate() {},
       render(width: number): string[] {
         // Cumulative usage from ALL session entries (not just the branch).
-        const totals: UsageTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
+        const totals: UsageTotals = {
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          cost: 0,
+        };
         let latestCacheHitRate: number | undefined;
         for (const entry of ctx.sessionManager.getEntries()) {
           if (entry.type === "message" && entry.message.role === "assistant") {
             addUsageToTotals(totals, entry.message.usage ?? {});
-            const promptTokens = (entry.message.usage?.input ?? 0) + (entry.message.usage?.cacheRead ?? 0) + (entry.message.usage?.cacheWrite ?? 0);
-            latestCacheHitRate = promptTokens > 0 ? ((entry.message.usage?.cacheRead ?? 0) / promptTokens) * 100 : undefined;
-          } else if (entry.type === "message" && entry.message.role === "toolResult" && entry.message.usage) {
+            const promptTokens =
+              (entry.message.usage?.input ?? 0) +
+              (entry.message.usage?.cacheRead ?? 0) +
+              (entry.message.usage?.cacheWrite ?? 0);
+            latestCacheHitRate =
+              promptTokens > 0
+                ? ((entry.message.usage?.cacheRead ?? 0) / promptTokens) * 100
+                : undefined;
+          } else if (
+            entry.type === "message" &&
+            entry.message.role === "toolResult" &&
+            entry.message.usage
+          ) {
             addUsageToTotals(totals, entry.message.usage);
-          } else if ((entry.type === "branch_summary" || entry.type === "compaction") && entry.usage) {
+          } else if (
+            (entry.type === "branch_summary" || entry.type === "compaction") &&
+            entry.usage
+          ) {
             addUsageToTotals(totals, entry.usage);
           }
+        }
+
+        // Live in-flight values: the streaming message is not in the session
+        // entries yet, so fold its estimated tokens into the totals here —
+        // otherwise ↓out/$cost only update at message_end. The footer
+        // re-renders every frame (the spinner's 50ms loop drives renders),
+        // so all metrics tick live during generation.
+        const streamTokens = currentStreamTokens();
+        if (streamTokens > 0) {
+          totals.output += streamTokens;
+          // Catalog price is per million tokens (pi-ai models.js calculateCost);
+          // estimate the in-flight output cost the same way.
+          const outRate = ctx.model?.cost?.output;
+          if (outRate) totals.cost += (streamTokens / 1_000_000) * outRate;
         }
 
         const statsParts: string[] = [];
         if (totals.input) statsParts.push(`↑${formatTokens(totals.input)}`);
         if (totals.output) statsParts.push(`↓${formatTokens(totals.output)}`);
-        if (totals.cacheRead) statsParts.push(`R${formatTokens(totals.cacheRead)}`);
-        if (totals.cacheWrite) statsParts.push(`W${formatTokens(totals.cacheWrite)}`);
-        if ((totals.cacheRead > 0 || totals.cacheWrite > 0) && latestCacheHitRate !== undefined) {
+        const tps = currentStreamTps();
+        if (tps > 0) statsParts.push(`${tps.toFixed(1)}t/s`);
+        if (totals.cacheRead)
+          statsParts.push(`R${formatTokens(totals.cacheRead)}`);
+        if (totals.cacheWrite)
+          statsParts.push(`W${formatTokens(totals.cacheWrite)}`);
+        if (
+          (totals.cacheRead > 0 || totals.cacheWrite > 0) &&
+          latestCacheHitRate !== undefined
+        ) {
           statsParts.push(`CH${latestCacheHitRate.toFixed(1)}%`);
         }
         if (totals.cost) statsParts.push(`$${totals.cost.toFixed(3)}`);
@@ -89,13 +129,14 @@ export function registerStatusLine(pi: ExtensionAPI): void {
         // Like the spinner byline, add the live estimate of the in-flight
         // response (0 when idle) so the percent ticks up during streaming.
         const contextUsage = ctx.getContextUsage();
-        const contextWindow = contextUsage?.contextWindow ?? ctx.model?.contextWindow ?? 0;
+        const contextWindow =
+          contextUsage?.contextWindow ?? ctx.model?.contextWindow ?? 0;
         const percent = contextUsage?.percent;
         let contextDisplay: string;
         if (percent == null) {
           contextDisplay = `?/${formatTokens(contextWindow)}`;
         } else {
-          const liveTokens = (contextUsage?.tokens ?? 0) + currentStreamTokens();
+          const liveTokens = (contextUsage?.tokens ?? 0) + streamTokens;
           contextDisplay = `${((liveTokens / contextWindow) * 100).toFixed(1)}%/${formatTokens(contextWindow)}`;
         }
         statsParts.push(contextDisplay);
@@ -106,9 +147,12 @@ export function registerStatusLine(pi: ExtensionAPI): void {
         // (2026-09-22 incident). Dim mode indicator only: warning is reserved for
         // states like near-exhaustion, not mode toggles. Rendered as its own dim part
         // so it survives truncation of the stats before it.
-        const detailPart = isExtraDetail() ? theme.fg("dim", "detail") : undefined;
+        const detailPart = isExtraDetail()
+          ? theme.fg("dim", "detail")
+          : undefined;
         let statsLeft = statsParts.join(" ");
-        if (detailPart) statsLeft = statsLeft ? `${statsLeft} ${detailPart}` : detailPart;
+        if (detailPart)
+          statsLeft = statsLeft ? `${statsLeft} ${detailPart}` : detailPart;
         let statsLeftWidth = visibleWidth(statsLeft);
         if (statsLeftWidth > width) {
           statsLeft = truncateToWidth(statsLeft, width, "...");
@@ -121,7 +165,8 @@ export function registerStatusLine(pi: ExtensionAPI): void {
         let rightSide = modelName;
         if (ctx.model?.reasoning) {
           const level = ctx.thinkingLevel ?? "off";
-          rightSide = level === "off" ? `${modelName} off` : `${modelName} ${level}`;
+          rightSide =
+            level === "off" ? `${modelName} off` : `${modelName} ${level}`;
         }
         let rightSideWithoutProvider = rightSide;
         if (footerData.getAvailableProviderCount() > 1 && ctx.model) {
@@ -135,12 +180,24 @@ export function registerStatusLine(pi: ExtensionAPI): void {
         const minPadding = 2;
         let statsLine: string;
         if (statsLeftWidth + minPadding + rightSideWidth <= width) {
-          statsLine = statsLeft + " ".repeat(width - statsLeftWidth - rightSideWidth) + rightSide;
+          statsLine =
+            statsLeft +
+            " ".repeat(width - statsLeftWidth - rightSideWidth) +
+            rightSide;
         } else {
           const availableForRight = width - statsLeftWidth - minPadding;
           if (availableForRight > 0) {
-            const truncatedRight = truncateToWidth(rightSide, availableForRight, "");
-            const padding = " ".repeat(Math.max(0, width - statsLeftWidth - visibleWidth(truncatedRight)));
+            const truncatedRight = truncateToWidth(
+              rightSide,
+              availableForRight,
+              "",
+            );
+            const padding = " ".repeat(
+              Math.max(
+                0,
+                width - statsLeftWidth - visibleWidth(truncatedRight),
+              ),
+            );
             statsLine = statsLeft + padding + truncatedRight;
           } else {
             statsLine = statsLeft;
