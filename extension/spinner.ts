@@ -357,22 +357,6 @@ export interface PromptProgress {
   time_ms: number;
 }
 
-/** Prefill status variants, widest first. Cached tokens are not counted as progress. */
-export function prefillVariants(p: PromptProgress): string[] {
-  const done = p.processed - p.cache;
-  const todo = p.total - p.cache;
-  const pct = `${todo > 0 ? Math.floor((done / todo) * 100) : 100}%`;
-  const counts = `${formatTokenCount(p.processed)}/${formatTokenCount(p.total)}`;
-  const speed = done > 0 && p.time_ms > 0 ? done / (p.time_ms / 1000) : 0;
-  if (speed === 0) return [`↑ ${pct} · ${counts}`, `↑ ${pct}`];
-  const eta = formatElapsed(((p.total - p.processed) / speed) * 1000);
-  return [
-    `↑ ${pct} · ${counts} · ${Math.round(speed)} t/s · ~${eta}`,
-    `↑ ${pct} · ~${eta}`,
-    `↑ ${pct}`,
-  ];
-}
-
 /**
  * The glimmer-swept verb. CC GlimmerMessage.tsx:103-141 — chars within ±1 of
  * `glimmerIndex` (a visual column that sweeps right→left) get the shimmer color,
@@ -417,21 +401,20 @@ const THINKING_SHIMMER_GRAY = 185;
 const THINKING_DELAY_MS = 3000;
 const THINKING_GLOW_PERIOD_S = 2;
 
-function thinkingGlowPaint(timeMs: number): (s: string) => string {
+function breathingPaint(elapsedMs: number): (s: string) => string {
   const opacity =
-    timeMs < THINKING_DELAY_MS
-      ? 0
-      : (Math.sin(
-        (((timeMs - THINKING_DELAY_MS) / 1000) * (Math.PI * 2)) /
-        THINKING_GLOW_PERIOD_S,
-      ) +
-        1) /
-      2;
+    (Math.sin(((elapsedMs / 1000) * (Math.PI * 2)) / THINKING_GLOW_PERIOD_S) +
+      1) /
+    2;
   const v = Math.round(
     THINKING_INACTIVE_GRAY +
-    (THINKING_SHIMMER_GRAY - THINKING_INACTIVE_GRAY) * opacity,
+      (THINKING_SHIMMER_GRAY - THINKING_INACTIVE_GRAY) * opacity,
   );
   return (s) => `\x1b[38;2;${v};${v};${v}m${s}\x1b[39m`;
+}
+
+function thinkingGlowPaint(timeMs: number): (s: string) => string {
+  return breathingPaint(Math.max(0, timeMs - THINKING_DELAY_MS));
 }
 
 /**
@@ -487,12 +470,11 @@ export function buildSpinnerLine(
       ? paint.accent(message)
       : glimmerMessage(message, glimmerIndex, paint);
   if (state.progress) {
-    const room = state.columns - (2 + messageWidth) - 5;
-    const text = prefillVariants(state.progress).find(
-      (v) => plainWidth(v) < room,
-    );
-    const glow = thinkingGlowPaint(state.timeMs);
-    return `${glyph} ${verbSpan}${text ? ` ${glow(`(${text})`)}` : ""}`;
+    // While the prompt is being processed the verb is `Processing`, breathing
+    // from t=0 (prefill is short, so the thinking glow's 3s delay would never
+    // show). No metrics byline.
+    const glow = breathingPaint(state.timeMs);
+    return `${glyph} ${glow(message)}`;
   }
 
   // --- Byline (CC SpinnerAnimationRow.tsx:163-215) -----------------------
@@ -654,7 +636,9 @@ export function registerSpinner(pi: ExtensionAPI): void {
     if (!ctx.hasUI || !timer) return;
     const line = buildSpinnerLine(
       {
-        verb: progress ? "Processing" : (toolPhase(activeTools.values()) ?? verb),
+        verb: progress
+          ? "Processing"
+          : (toolPhase(activeTools.values()) ?? verb),
         progress,
         timeMs: Date.now() - animStartMs,
         columns: process.stdout.columns ?? 80,
@@ -690,7 +674,6 @@ export function registerSpinner(pi: ExtensionAPI): void {
       timer = null;
     }
   }
-
 
   // Ask a local llama-server to stream prefill progress
   pi.on("before_provider_request", (event, ctx) => {
@@ -750,11 +733,11 @@ export function registerSpinner(pi: ExtensionAPI): void {
   pi.on("message_update", async (event, ctx) => {
     const ame = event.assistantMessageEvent as
       | {
-        type?: string;
-        delta?: string;
-        partial?: { usage?: { output?: number } };
-        message?: { usage?: { output?: number } };
-      }
+          type?: string;
+          delta?: string;
+          partial?: { usage?: { output?: number } };
+          message?: { usage?: { output?: number } };
+        }
       | undefined;
     const kind = ame?.type;
 
@@ -773,6 +756,8 @@ export function registerSpinner(pi: ExtensionAPI): void {
         kind === "thinking_delta" ||
         kind === "toolcall_delta")
     ) {
+      // First output token: prefill is over, the label must not linger into generation.
+      if (streamChars === 0) progress = null;
       streamChars += ame.delta.length;
       streamFirstTokenMs ??= Date.now();
     }
