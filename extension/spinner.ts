@@ -491,7 +491,8 @@ export function buildSpinnerLine(
     const text = prefillVariants(state.progress).find(
       (v) => plainWidth(v) < room,
     );
-    return `${glyph} ${verbSpan}${text ? ` ${paint.dim(`(${text})`)}` : ""}`;
+    const glow = thinkingGlowPaint(state.timeMs);
+    return `${glyph} ${verbSpan}${text ? ` ${glow(`(${text})`)}` : ""}`;
   }
 
   // --- Byline (CC SpinnerAnimationRow.tsx:163-215) -----------------------
