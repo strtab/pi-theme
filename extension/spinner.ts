@@ -41,6 +41,20 @@ let streamChars = 0; // chars streamed in the current message
 let streamReportedTokens = 0; // real usage.output, if the provider sends it mid-stream
 let streamFirstTokenMs: number | null = null; // when the first token of the current message arrived
 
+/** llama-server prompt_progress; set only while the prompt is being processed.
+ *  Shared with status-line.ts so the footer can show the live prefill rate. */
+let progress: PromptProgress | null = null;
+
+/** Prompt-processing (prefill) speed in tokens/s of the in-flight request,
+ *  0 when idle. Mutually exclusive with the generation rate: no tokens stream
+ *  until prefill finishes. Shared with status-line.ts. */
+export function currentPrefillTps(): number {
+  const p = progress;
+  if (!p) return 0;
+  const done = p.processed - p.cache;
+  return done > 0 && p.time_ms > 0 ? done / (p.time_ms / 1000) : 0;
+}
+
 /** Live estimate of the in-flight response's tokens (0 when idle). Shared
  *  with status-line.ts so the footer context % ticks up during streaming. */
 export function currentStreamTokens(): number {
@@ -469,14 +483,6 @@ export function buildSpinnerLine(
     cfg.glimmer === false
       ? paint.accent(message)
       : glimmerMessage(message, glimmerIndex, paint);
-  if (state.progress) {
-    // While the prompt is being processed the verb is `Processing`, breathing
-    // from t=0 (prefill is short, so the thinking glow's 3s delay would never
-    // show). No metrics byline.
-    const glow = breathingPaint(state.timeMs);
-    return `${glyph} ${glow(message)}`;
-  }
-
   // --- Byline (CC SpinnerAnimationRow.tsx:163-215) -----------------------
   const status = state.thinkingStatus ?? null;
   const effortSuffix = state.effortSuffix ?? "";
@@ -486,6 +492,20 @@ export function buildSpinnerLine(
       : typeof status === "number"
         ? `thought for ${Math.max(1, Math.round(status / 1000))}s`
         : null;
+
+  // While the prompt is being processed, the byline's thinking-style slot
+  // carries a glowing `processing` label (breathing from t=0 — prefill is
+  // short, so the thinking glow's 3s delay would never show), preceded by the
+  // ↑ processed-token count and the pct.
+  const prog = state.progress ?? null;
+  if (prog) thinkingText = "processing";
+  const progTokensText = prog
+    ? `↑ ${formatTokenCount(prog.processed)} tokens`
+    : null;
+  const progTodo = prog ? prog.total - prog.cache : 0;
+  const progPctText = prog
+    ? `${progTodo > 0 ? Math.floor(((prog.processed - prog.cache) / progTodo) * 100) : 100}%`
+    : null;
 
   const timerText = formatElapsed(state.timeMs);
   const tokensText =
@@ -518,12 +538,31 @@ export function buildSpinnerLine(
   const showTokens =
     tokensText !== null &&
     availableSpace > usedAfterTimer + plainWidth(tokensText);
+  // Progress segments share the same progressive gating: the ↑ count and pct
+  // narrow out before the timer/thinking segments.
+  const usedAfterTokens =
+    usedAfterTimer +
+    (showTokens && tokensText ? plainWidth(tokensText) + SEP : 0);
+  const showProgTokens =
+    progTokensText !== null &&
+    availableSpace > usedAfterTokens + plainWidth(progTokensText);
+  const usedAfterProgTokens =
+    usedAfterTokens +
+    (showProgTokens && progTokensText ? plainWidth(progTokensText) + SEP : 0);
+  const showProgPct =
+    progPctText !== null &&
+    availableSpace > usedAfterProgTokens + plainWidth(progPctText);
 
-  const thinkingPaint =
-    status === "thinking" ? thinkingGlowPaint(state.timeMs) : paint.dim;
+  const thinkingPaint = prog
+    ? breathingPaint(state.timeMs)
+    : status === "thinking"
+      ? thinkingGlowPaint(state.timeMs)
+      : paint.dim;
   const parts: string[] = [];
   if (showTimer) parts.push(paint.dim(timerText));
   if (showTokens && tokensText) parts.push(paint.dim(tokensText));
+  if (showProgTokens && progTokensText) parts.push(paint.dim(progTokensText));
+  if (showProgPct && progPctText) parts.push(paint.dim(progPctText));
   if (showThinking && thinkingText) parts.push(thinkingPaint(thinkingText));
 
   let byline = "";
@@ -565,7 +604,6 @@ export function registerSpinner(pi: ExtensionAPI): void {
   let repaintScheduled = false;
   // Active tool executions (toolCallId → tool name) drive the Reading/Writing label.
   const activeTools = new Map<string, string>();
-  let progress: PromptProgress | null = null;
 
   function clearThinkingTimers(): void {
     if (thinkingShowTimer) {
@@ -636,9 +674,7 @@ export function registerSpinner(pi: ExtensionAPI): void {
     if (!ctx.hasUI || !timer) return;
     const line = buildSpinnerLine(
       {
-        verb: progress
-          ? "Processing"
-          : (toolPhase(activeTools.values()) ?? verb),
+        verb: toolPhase(activeTools.values()) ?? verb,
         progress,
         timeMs: Date.now() - animStartMs,
         columns: process.stdout.columns ?? 80,

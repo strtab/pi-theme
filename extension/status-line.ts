@@ -15,7 +15,11 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { isExtraDetail } from "./commands.js";
-import { currentStreamTokens, currentStreamTps } from "./spinner.js";
+import {
+  currentStreamTokens,
+  currentStreamTps,
+  currentPrefillTps,
+} from "./spinner.js";
 
 /** Minimal usage shape shared by assistant/toolResult/compaction entries. */
 interface Usage {
@@ -157,6 +161,14 @@ export function registerStatusLine(pi: ExtensionAPI): void {
           statsLeft = statsLeft
             ? `${statsLeft} ${tps.toFixed(1)}t/s`
             : `${tps.toFixed(1)}t/s`;
+        // Live prompt-processing (prefill) speed, same treatment. Mutually
+        // exclusive with the generation rate: no tokens stream until prefill
+        // finishes, so both never show at once.
+        const prefillTps = currentPrefillTps();
+        if (prefillTps > 0)
+          statsLeft = statsLeft
+            ? `${statsLeft} ${prefillTps.toFixed(1)}t/s`
+            : `${prefillTps.toFixed(1)}t/s`;
         let statsLeftWidth = visibleWidth(statsLeft);
         if (statsLeftWidth > width) {
           statsLeft = truncateToWidth(statsLeft, width, "...");
